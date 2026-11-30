@@ -7,7 +7,7 @@ Shared CI for the taradix repositories.
 - `actions/setup-uv-env`: sets up Python, uv and the project's virtual environment.
 
   ```yaml
-  - uses: taradix/.github/actions/setup-uv-env@5e04b19f303bedc24fb8963d3b1710872d38ee9d # v1
+  - uses: taradix/.github/actions/setup-uv-env@<sha> # v2
     with:
       extras: test
       working-directory: backend
@@ -24,24 +24,34 @@ Shared CI for the taradix repositories.
       types: [opened, synchronize, reopened]
   jobs:
     auto-approve:
-      uses: taradix/.github/.github/workflows/renovate-approve.yml@5e04b19f303bedc24fb8963d3b1710872d38ee9d # v1
+      uses: taradix/.github/.github/workflows/renovate-approve.yml@<sha> # v2
       secrets: inherit
   ```
 
-- `server-deploy.yml`: pushes the `images` artifact (a `docker save` of the
-  `ghcr.io/` images tagged with the commit SHA) to ghcr, then checks out the
-  commit on the server over SSH and runs `make deploy`. Needs the caller's
-  `SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY`, `SSH_PORT` and `WORK_DIR` secrets.
-  On `workflow_dispatch`, it only redeploys the commit, whose images must
-  already be in ghcr. Roll back with `git revert`.
+- `build-images.yml`: builds the images of the compose services with a
+  `build` section, from `compose.yml`, `compose.test.yml` and
+  `compose.dev.yml`, and pushes them to ghcr tagged with the commit SHA. Jobs
+  that need the images, like integration tests with `IMAGE_TAG` set to the
+  SHA, depend on it, so production runs the images that were tested.
 
   ```yaml
-  server-deploy:
-    needs: [backend-test]
+  images:
     permissions:
       contents: read
       packages: write
-    uses: taradix/.github/.github/workflows/server-deploy.yml@5e04b19f303bedc24fb8963d3b1710872d38ee9d # v1
+    uses: taradix/.github/.github/workflows/build-images.yml@<sha> # v2
+  ```
+
+- `server-deploy.yml`: checks out the commit on the server over SSH and runs
+  `make deploy`, which pulls its images. Needs the caller's `SSH_HOST`,
+  `SSH_USER`, `SSH_PRIVATE_KEY`, `SSH_PORT` and `WORK_DIR` secrets. Call it
+  after the tests pass; on `workflow_dispatch`, it redeploys the branch head.
+  Roll back with `git revert`.
+
+  ```yaml
+  server-deploy:
+    needs: [images, backend-test]
+    uses: taradix/.github/.github/workflows/server-deploy.yml@<sha> # v2
     secrets: inherit
   ```
 
