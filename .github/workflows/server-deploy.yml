@@ -2,18 +2,14 @@ name: server-deploy
 
 on:
   workflow_call:
-    inputs:
-      ref:
-        description: Commit to redeploy, whose images are already in ghcr. Defaults to the triggering commit, whose images it publishes first.
-        type: string
-        default: ""
 
 concurrency: server-deploy-${{ github.repository }}
 
 jobs:
-  # Pushes the images the caller built and tested, as an `images` artifact.
+  # Pushes the images the caller built and tested, as an `images` artifact;
+  # manual runs only redeploy a commit whose images were already published.
   publish:
-    if: inputs.ref == ''
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -44,15 +40,6 @@ jobs:
     needs: publish
     if: ${{ !failure() && !cancelled() }}
     steps:
-      # Validated before it reaches the server's shell.
-      - name: Resolve commit
-        id: commit
-        env:
-          REF: ${{ inputs.ref || github.sha }}
-        run: |
-          [[ "$REF" =~ ^[0-9a-f]{7,40}$ ]] || { echo "ref must be a commit SHA: $REF"; exit 1; }
-          echo "sha=$REF" >> "$GITHUB_OUTPUT"
-
       - name: Deploy
         uses: appleboy/ssh-action@v1.2.5
         with:
@@ -64,6 +51,6 @@ jobs:
             set -eu
             cd "${{ secrets.WORK_DIR }}"
             git fetch origin
-            git checkout --detach "${{ steps.commit.outputs.sha }}"
+            git checkout --detach "${{ github.sha }}"
             git submodule update --init --recursive
             make deploy

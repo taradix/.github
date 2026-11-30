@@ -32,8 +32,8 @@ Shared CI for the taradix repositories.
   `ghcr.io/` images tagged with the commit SHA) to ghcr, then checks out the
   commit on the server over SSH and runs `make deploy`. Needs the caller's
   `SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY`, `SSH_PORT` and `WORK_DIR` secrets.
-  With `ref`, it only redeploys that commit, whose images must already be in
-  ghcr.
+  On `workflow_dispatch`, it only redeploys the commit, whose images must
+  already be in ghcr. Roll back with `git revert`.
 
   ```yaml
   server-deploy:
