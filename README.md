@@ -5,6 +5,9 @@ Shared CI for the taradix repositories.
 ## Actions
 
 - `actions/setup-uv-env`: sets up Python, uv and the project's virtual environment.
+  Without `python-version`, it uses the `.python-version` file of
+  `working-directory`, which uv also reads, so CI and local environments get
+  the same Python.
 
   ```yaml
   - uses: taradix/.github/actions/setup-uv-env@<sha> # v2
