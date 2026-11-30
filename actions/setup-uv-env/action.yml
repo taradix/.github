@@ -4,7 +4,7 @@ description: "Composite action to setup the Python and uv virtual environment."
 inputs:
   python-version:
     required: false
-    description: "Python version to use (empty = the .python-version file of the working directory)"
+    description: "Python version to use (empty = the .python-version file at the repository root)"
     default: ""
   uv-version:
     required: false
@@ -26,7 +26,7 @@ runs:
       uses: actions/setup-python@v7
       with:
         python-version: ${{ inputs.python-version }}
-        python-version-file: ${{ inputs.python-version == '' && format('{0}/.python-version', inputs.working-directory) || '' }}
+        python-version-file: ${{ inputs.python-version == '' && '.python-version' || '' }}
 
     - name: Install uv
       uses: astral-sh/setup-uv@v10.4.0
