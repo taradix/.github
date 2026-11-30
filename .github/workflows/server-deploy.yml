@@ -1,0 +1,69 @@
+name: server-deploy
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to redeploy, whose images are already in ghcr. Defaults to the triggering commit, whose images it publishes first.
+        type: string
+        default: ""
+
+concurrency: server-deploy-${{ github.repository }}
+
+jobs:
+  # Pushes the images the caller built and tested, as an `images` artifact.
+  publish:
+    if: inputs.ref == ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Download images
+        uses: actions/download-artifact@v8
+        with:
+          name: images
+
+      - name: Log in to ghcr
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Only SHA tags: the server deploys the tag of its checkout (make deploy).
+      - name: Push images
+        run: |
+          set -eu
+          for image in $(docker load -i images.tar | sed -n 's/^Loaded image: //p'); do
+            docker push "$image"
+          done
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: publish
+    if: ${{ !failure() && !cancelled() }}
+    steps:
+      # Validated before it reaches the server's shell.
+      - name: Resolve commit
+        id: commit
+        env:
+          REF: ${{ inputs.ref || github.sha }}
+        run: |
+          [[ "$REF" =~ ^[0-9a-f]{7,40}$ ]] || { echo "ref must be a commit SHA: $REF"; exit 1; }
+          echo "sha=$REF" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy
+        uses: appleboy/ssh-action@v1.2.5
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: ${{ secrets.SSH_PORT }}
+          script: |
+            set -eu
+            cd "${{ secrets.WORK_DIR }}"
+            git fetch origin
+            git checkout --detach "${{ steps.commit.outputs.sha }}"
+            git submodule update --init --recursive
+            make deploy
