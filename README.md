@@ -7,7 +7,7 @@ Shared CI for the taradix repositories.
 - `actions/setup-uv-env`: sets up Python, uv and the project's virtual environment.
 
   ```yaml
-  - uses: taradix/.github/actions/setup-uv-env@v1
+  - uses: taradix/.github/actions/setup-uv-env@5e04b19f303bedc24fb8963d3b1710872d38ee9d # v1
     with:
       extras: test
       working-directory: backend
@@ -24,7 +24,7 @@ Shared CI for the taradix repositories.
       types: [opened, synchronize, reopened]
   jobs:
     auto-approve:
-      uses: taradix/.github/.github/workflows/renovate-approve.yml@v1
+      uses: taradix/.github/.github/workflows/renovate-approve.yml@5e04b19f303bedc24fb8963d3b1710872d38ee9d # v1
       secrets: inherit
   ```
 
@@ -41,11 +41,14 @@ Shared CI for the taradix repositories.
     permissions:
       contents: read
       packages: write
-    uses: taradix/.github/.github/workflows/server-deploy.yml@v1
+    uses: taradix/.github/.github/workflows/server-deploy.yml@5e04b19f303bedc24fb8963d3b1710872d38ee9d # v1
     secrets: inherit
   ```
 
 ## Versioning
 
-Callers pin a major tag (`@v1`). Compatible changes move the tag; breaking
-changes get the next major tag, so each repository upgrades on its own time.
+Compatible changes move the major tag (`v1`); breaking changes get the next
+one (`v2`). Callers pin the commit of the tag, with the tag in a comment, so
+their deploys only change with a commit of theirs and an old commit
+redeploys with the workflow it had. Renovate (`config:recommended`) updates
+the pin when the tag moves, and proposes the next major tag.
