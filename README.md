@@ -45,6 +45,9 @@ Shared CI for the taradix repositories.
     uses: taradix/.github/.github/workflows/build-images.yml@<sha> # v2
   ```
 
+  Each image's layers are cached at `<image>:buildcache` in ghcr, so a run
+  only rebuilds and pushes the layers that changed.
+
   The images get the architecture of the runner. For an ARM64 server, build
   on an ARM64 runner instead of `ubuntu-latest`:
 
