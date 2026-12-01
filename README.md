@@ -45,6 +45,14 @@ Shared CI for the taradix repositories.
     uses: taradix/.github/.github/workflows/build-images.yml@<sha> # v2
   ```
 
+  The images get the architecture of the runner. For an ARM64 server, build
+  on an ARM64 runner instead of `ubuntu-latest`:
+
+  ```yaml
+    with:
+      runs-on: ubuntu-24.04-arm
+  ```
+
 - `server-deploy.yml`: checks out the commit on the server over SSH and runs
   `make deploy`, which pulls its images. Needs the caller's `SSH_HOST`,
   `SSH_USER`, `SSH_PRIVATE_KEY`, `SSH_PORT` and `WORK_DIR` secrets. Call it

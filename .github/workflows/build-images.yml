@@ -6,10 +6,15 @@ name: build-images
 # images, so production runs the images that were tested.
 on:
   workflow_call:
+    inputs:
+      runs-on:
+        description: Runner to build on, whose architecture the images get, like ubuntu-24.04-arm for an ARM64 server.
+        type: string
+        default: ubuntu-latest
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs-on }}
     permissions:
       contents: read
       packages: write
