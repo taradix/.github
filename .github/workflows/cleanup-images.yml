@@ -6,6 +6,10 @@ name: cleanup-images
 on:
   workflow_call:
     inputs:
+      compose-files:
+        description: Compose files with the build sections, separated by colons (COMPOSE_FILE).
+        type: string
+        default: compose.yml:compose.test.yml:compose.dev.yml
       dry-run:
         description: Only log what would be deleted.
         type: boolean
@@ -26,7 +30,7 @@ jobs:
       contents: read
       packages: write
     env:
-      COMPOSE_FILE: compose.yml:compose.test.yml:compose.dev.yml
+      COMPOSE_FILE: ${{ inputs.compose-files }}
     steps:
       - name: Check out
         uses: actions/checkout@v7
