@@ -1,0 +1,54 @@
+name: cleanup-images
+
+# Deletes the old images build-images pushed: every run, pull requests
+# included, pushes a :<sha> tag per image. Keeps buildcache, the newest
+# tagged images and anything recent, so recent commits can be redeployed.
+on:
+  workflow_call:
+    inputs:
+      dry-run:
+        description: Only log what would be deleted.
+        type: boolean
+        default: false
+      keep-n-tagged:
+        description: Tagged images to keep, newest first, whatever their age.
+        type: number
+        default: 10
+      older-than:
+        description: Only delete images older than this.
+        type: string
+        default: 30 days
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      COMPOSE_FILE: compose.yml:compose.test.yml:compose.dev.yml
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      # The packages of the images build-images builds.
+      - name: List packages
+        id: packages
+        run: |
+          packages=$(docker compose config --format json | jq -r '[.services[] | select(.build) | .image | sub("^ghcr.io/[^/]+/"; "") | sub(":[^:/]+$"; "")] | unique | join(",")')
+          echo "packages=$packages" >> "$GITHUB_OUTPUT"
+
+      # Deleting an image deletes its platform and attestation children,
+      # and keeping one keeps them.
+      - name: Delete old images
+        uses: dataaxiom/ghcr-cleanup-action@v1
+        with:
+          packages: ${{ steps.packages.outputs.packages }}
+          exclude-tags: buildcache
+          keep-n-tagged: ${{ inputs.keep-n-tagged }}
+          delete-untagged: true
+          older-than: ${{ inputs.older-than }}
+          validate: true
+          dry-run: ${{ inputs.dry-run }}

@@ -69,6 +69,27 @@ Shared CI for the taradix repositories.
     secrets: inherit
   ```
 
+- `cleanup-images.yml`: deletes the images `build-images` pushed that are
+  older than 30 days, keeping `buildcache` and the 10 newest tagged images.
+  Untagged versions go too, but not the platform and attestation children of
+  kept images. Run it on a schedule:
+
+  ```yaml
+  on:
+    schedule:
+      - cron: "0 6 * * 1"
+    workflow_dispatch:
+  jobs:
+    cleanup:
+      permissions:
+        contents: read
+        packages: write
+      uses: taradix/.github/.github/workflows/cleanup-images.yml@<sha> # v2
+  ```
+
+  `GITHUB_TOKEN` can only delete versions of packages that give the
+  repository the Admin role, under the package's Manage Actions access.
+
 ## Versioning
 
 Compatible changes move the major tag (`v1`); breaking changes get the next
