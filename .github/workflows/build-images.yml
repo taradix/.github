@@ -27,6 +27,10 @@ jobs:
         with:
           submodules: true
 
+      # The docker-container driver, which can export a registry cache.
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v4
+
       - name: Log in to ghcr
         uses: docker/login-action@v4
         with:
@@ -35,14 +39,18 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       # No build args from the caller: the versions are the defaults pinned
-      # in the Dockerfiles and compose.dev.yml.
-      - name: Build images
-        run: docker compose build
-
-      # Services sharing a build share an image, pushed once.
-      - name: Push images
+      # in the Dockerfiles and compose.dev.yml. One target per image, since
+      # services can share one, each cached at <image>:buildcache in ghcr,
+      # so a run only rebuilds and pushes the layers that changed.
+      - name: Build and push images
         run: |
           set -eu
-          for image in $(docker compose config --format json | jq -r '.services[] | select(.build) | .image' | sort -u); do
-            docker push --quiet "$image"
-          done
+          files=()
+          IFS=: read -ra names <<< "$COMPOSE_FILE"
+          for name in "${names[@]}"; do files+=(-f "$name"); done
+          mapfile -t args < <(docker buildx bake "${files[@]}" --print 2>/dev/null | jq -r '
+            .target | to_entries | group_by(.value.tags) | map(.[0]) | .[]
+            | .key as $t | (.value.tags[0] | sub(":[^:/]+$"; ":buildcache")) as $cache
+            | $t, "--set=\($t).cache-from=type=registry,ref=\($cache)",
+              "--set=\($t).cache-to=type=registry,ref=\($cache),mode=max"')
+          docker buildx bake "${files[@]}" --push "${args[@]}"
