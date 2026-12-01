@@ -18,6 +18,8 @@ jobs:
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: ${{ secrets.SSH_PORT }}
+          # Pulling large images, like CUDA ones, can outlast the 10m default.
+          command_timeout: 30m
           script: |
             set -eu
             cd "${{ secrets.WORK_DIR }}"
