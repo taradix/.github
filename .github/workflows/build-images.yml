@@ -27,7 +27,6 @@ jobs:
         with:
           submodules: true
 
-      # The docker-container driver, which can export a registry cache.
       - name: Set up Buildx
         uses: docker/setup-buildx-action@v4
 
