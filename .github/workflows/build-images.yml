@@ -39,18 +39,17 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       # No build args from the caller: the versions are the defaults pinned
-      # in the Dockerfiles and compose.dev.yml. One target per image, since
-      # services can share one, each cached at <image>:buildcache in ghcr,
-      # so a run only rebuilds and pushes the layers that changed.
+      # in the Dockerfiles and compose.dev.yml. One service per image, since
+      # services can share one, cached at <image>:buildcache in ghcr, so a
+      # run only rebuilds and pushes the layers that changed. bake ignores
+      # COMPOSE_FILE, hence the -f.
       - name: Build and push images
         run: |
-          set -eu
-          files=()
-          IFS=: read -ra names <<< "$COMPOSE_FILE"
-          for name in "${names[@]}"; do files+=(-f "$name"); done
-          mapfile -t args < <(docker buildx bake "${files[@]}" --print 2>/dev/null | jq -r '
-            .target | to_entries | group_by(.value.tags) | map(.[0]) | .[]
-            | .key as $t | (.value.tags[0] | sub(":[^:/]+$"; ":buildcache")) as $cache
-            | $t, "--set=\($t).cache-from=type=registry,ref=\($cache)",
-              "--set=\($t).cache-to=type=registry,ref=\($cache),mode=max"')
-          docker buildx bake "${files[@]}" --push "${args[@]}"
+          docker compose config --format json \
+            | jq -r '.services | to_entries | map(select(.value.build)) | unique_by(.value.image) | .[] | "\(.key) \(.value.image)"' \
+            | while read -r service image; do
+                cache="${image%:*}:buildcache"
+                docker buildx bake -f compose.yml -f compose.test.yml -f compose.dev.yml --push "$service" \
+                  --set "$service.cache-from=type=registry,ref=$cache" \
+                  --set "$service.cache-to=type=registry,ref=$cache,mode=max" </dev/null
+              done
