@@ -61,6 +61,36 @@ Shared CI for the taradix repositories.
       runs-on: ubuntu-24.04-arm
   ```
 
+- `promote-images.yml`: for images `build-images` pushed with a `tag` other
+  than the commit SHA, like `<sha>-candidate`, it runs after the tests. When
+  `promote` is true, it also tags each image with the commit SHA, the tag
+  `server-deploy` uses. Then it removes the `from` tags, deleting the images
+  that weren't promoted, so ghcr only keeps tested images. It does nothing
+  when `from` is the commit SHA.
+
+  ```yaml
+  images:
+    uses: taradix/.github/.github/workflows/build-images.yml@<sha> # v2
+    with:
+      tag: ${{ github.sha }}-candidate
+
+  backend-test:
+    needs: images
+    env:
+      IMAGE_TAG: ${{ needs.images.outputs.tag }}
+
+  promote:
+    if: always()
+    needs: [images, backend-test]
+    permissions:
+      contents: read
+      packages: write
+    uses: taradix/.github/.github/workflows/promote-images.yml@<sha> # v2
+    with:
+      from: ${{ needs.images.outputs.tag }}
+      promote: ${{ github.event_name == 'push' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+  ```
+
 - `server-deploy.yml`: checks out the commit on the server over SSH and runs
   `make deploy`, which pulls its images. Needs the caller's `SSH_HOST`,
   `SSH_USER`, `SSH_PRIVATE_KEY`, `SSH_PORT` and `WORK_DIR` secrets. Call it

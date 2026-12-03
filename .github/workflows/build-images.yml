@@ -2,8 +2,10 @@ name: build-images
 
 # Builds the images of the compose services with a build section, from
 # compose.yml, compose.test.yml and compose.dev.yml, and pushes them to ghcr
-# tagged with the commit SHA. The tests and server-deploy then use those
-# images, so production runs the images that were tested.
+# tagged with the commit SHA, or the tag the caller passes, which it can
+# promote to the SHA with promote-images once the tests pass. The tests and
+# server-deploy then use those images, so production runs the images that
+# were tested.
 on:
   workflow_call:
     inputs:
@@ -11,19 +13,29 @@ on:
         description: Compose files with the build sections, separated by colons (COMPOSE_FILE). Empty picks them from the repository's layout.
         type: string
         default: ""
+      tag:
+        description: Tag of the images, like <sha>-candidate. Empty tags them with the commit SHA.
+        type: string
+        default: ""
       runs-on:
         description: Runner to build on, whose architecture the images get, like ubuntu-24.04-arm for an ARM64 server.
         type: string
         default: ubuntu-latest
+    outputs:
+      tag:
+        description: Tag of the pushed images.
+        value: ${{ jobs.build.outputs.tag }}
 
 jobs:
   build:
     runs-on: ${{ inputs.runs-on }}
+    outputs:
+      tag: ${{ inputs.tag || github.sha }}
     permissions:
       contents: read
       packages: write
     env:
-      IMAGE_TAG: ${{ github.sha }}
+      IMAGE_TAG: ${{ inputs.tag || github.sha }}
     steps:
       - name: Check out
         uses: actions/checkout@v7
