@@ -61,6 +61,25 @@ Shared CI for the taradix repositories.
       runs-on: ubuntu-24.04-arm
   ```
 
+- `promote-images.yml`: with `build-images`' `candidate: true`, which tags
+  the images `<sha>-candidate`, it runs after the tests. When `promote` is
+  true, it retags each candidate as `<sha>`, the tag `server-deploy` uses.
+  Then it removes the `-candidate` tags, deleting the images that weren't
+  promoted, so ghcr only keeps tested images. The tests pull
+  `IMAGE_TAG=<sha>-candidate`.
+
+  ```yaml
+  promote:
+    if: always()
+    needs: [images, backend-test]
+    permissions:
+      contents: read
+      packages: write
+    uses: taradix/.github/.github/workflows/promote-images.yml@<sha> # v2
+    with:
+      promote: ${{ github.event_name == 'push' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+  ```
+
 - `server-deploy.yml`: checks out the commit on the server over SSH and runs
   `make deploy`, which pulls its images. Needs the caller's `SSH_HOST`,
   `SSH_USER`, `SSH_PRIVATE_KEY`, `SSH_PORT` and `WORK_DIR` secrets. Call it
