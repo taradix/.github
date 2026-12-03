@@ -8,9 +8,9 @@ on:
   workflow_call:
     inputs:
       compose-files:
-        description: Compose files with the build sections, separated by colons (COMPOSE_FILE).
+        description: Compose files with the build sections, separated by colons (COMPOSE_FILE). Empty picks them from the repository's layout.
         type: string
-        default: compose.yml:compose.test.yml:compose.dev.yml
+        default: ""
       runs-on:
         description: Runner to build on, whose architecture the images get, like ubuntu-24.04-arm for an ARM64 server.
         type: string
@@ -23,13 +23,27 @@ jobs:
       contents: read
       packages: write
     env:
-      COMPOSE_FILE: ${{ inputs.compose-files }}
       IMAGE_TAG: ${{ github.sha }}
     steps:
       - name: Check out
         uses: actions/checkout@v7
         with:
           submodules: true
+
+      # compose.yml alone, or the older three-file layout while repositories
+      # still have compose.test.yml. Drop that case once none does.
+      - name: Pick the compose files
+        env:
+          COMPOSE_FILES: ${{ inputs.compose-files }}
+        run: |
+          if [ -z "$COMPOSE_FILES" ]; then
+            if [ -e compose.test.yml ]; then
+              COMPOSE_FILES=compose.yml:compose.test.yml:compose.dev.yml
+            else
+              COMPOSE_FILES=compose.yml
+            fi
+          fi
+          echo "COMPOSE_FILE=$COMPOSE_FILES" >> "$GITHUB_ENV"
 
       - name: Set up Buildx
         uses: docker/setup-buildx-action@v4

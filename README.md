@@ -48,9 +48,10 @@ Shared CI for the taradix repositories.
   Each image's layers are cached at `<image>:buildcache` in ghcr, so a run
   only rebuilds and pushes the layers that changed.
 
-  `compose-files` (default `compose.yml:compose.test.yml:compose.dev.yml`)
-  names the compose files that hold the `build` sections; `cleanup-images`
-  takes it too.
+  It reads the `build` sections from `compose.yml`, or from `compose.yml`,
+  `compose.test.yml` and `compose.dev.yml` in repositories that still have
+  `compose.test.yml`. `compose-files` (colon-separated) overrides that;
+  `cleanup-images` takes it too.
 
   The images get the architecture of the runner. For an ARM64 server, build
   on an ARM64 runner instead of `ubuntu-latest`:
