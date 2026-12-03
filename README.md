@@ -61,14 +61,24 @@ Shared CI for the taradix repositories.
       runs-on: ubuntu-24.04-arm
   ```
 
-- `promote-images.yml`: with `build-images`' `candidate: true`, which tags
-  the images `<sha>-candidate`, it runs after the tests. When `promote` is
-  true, it retags each candidate as `<sha>`, the tag `server-deploy` uses.
-  Then it removes the `-candidate` tags, deleting the images that weren't
-  promoted, so ghcr only keeps tested images. The tests pull
-  `IMAGE_TAG=<sha>-candidate`.
+- `promote-images.yml`: for images `build-images` pushed with a `tag` other
+  than the commit SHA, like `<sha>-candidate`, it runs after the tests. When
+  `promote` is true, it also tags each image with the commit SHA, the tag
+  `server-deploy` uses. Then it removes the `from` tags, deleting the images
+  that weren't promoted, so ghcr only keeps tested images. It does nothing
+  when `from` is the commit SHA.
 
   ```yaml
+  images:
+    uses: taradix/.github/.github/workflows/build-images.yml@<sha> # v2
+    with:
+      tag: ${{ github.sha }}-candidate
+
+  backend-test:
+    needs: images
+    env:
+      IMAGE_TAG: ${{ needs.images.outputs.tag }}
+
   promote:
     if: always()
     needs: [images, backend-test]
@@ -77,6 +87,7 @@ Shared CI for the taradix repositories.
       packages: write
     uses: taradix/.github/.github/workflows/promote-images.yml@<sha> # v2
     with:
+      from: ${{ needs.images.outputs.tag }}
       promote: ${{ github.event_name == 'push' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
   ```
 

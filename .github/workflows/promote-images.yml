@@ -1,15 +1,19 @@
 name: promote-images
 
-# After the tests, for images that build-images pushed with candidate: true.
-# When promote is true, each <image>:<sha>-candidate becomes <image>:<sha>,
-# the tag server-deploy uses. Then the -candidate tags go, which deletes the
-# images that weren't promoted, so nothing untested stays in ghcr. The
-# weekly cleanup-images catches what this misses.
+# After the tests, for images that build-images pushed with another tag than
+# the commit SHA. When promote is true, each <image>:<from> also gets the
+# commit SHA, the tag server-deploy uses. Then the from tags go, which
+# deletes the images that weren't promoted, so nothing untested stays in
+# ghcr. The weekly cleanup-images catches what this misses.
 on:
   workflow_call:
     inputs:
+      from:
+        description: Tag the images were pushed with, typically build-images' tag output.
+        type: string
+        required: true
       promote:
-        description: Whether to promote the candidates, typically when the tests passed on a push to main.
+        description: Whether to tag them with the commit SHA, typically when the tests passed on a push to main.
         type: boolean
         required: true
       compose-files:
@@ -23,8 +27,11 @@ jobs:
     permissions:
       contents: read
       packages: write
+    # Nothing to do for images already tagged with the commit SHA, which the
+    # removal would delete.
+    if: inputs.from != github.sha
     env:
-      CANDIDATE: ${{ github.sha }}-candidate
+      FROM: ${{ inputs.from }}
     steps:
       - name: Check out
         uses: actions/checkout@v7
@@ -61,21 +68,21 @@ jobs:
 
       # Copies each manifest under the new tag, without rebuilding or
       # uploading layers.
-      - name: Promote the candidates
+      - name: Promote the images
         if: inputs.promote
         env:
           IMAGES: ${{ steps.images.outputs.images }}
         run: |
           for image in $IMAGES; do
-            docker buildx imagetools create --tag "$image:$GITHUB_SHA" "$image:$CANDIDATE"
+            docker buildx imagetools create --tag "$image:$GITHUB_SHA" "$image:$FROM"
           done
 
       # Unlinks the tag from promoted images, and deletes the others with
       # their children. Doesn't fail the run: ghcr's listing can lag, and the
       # weekly cleanup removes what's left.
-      - name: Remove the candidate tags
+      - name: Remove the from tags
         continue-on-error: true
         uses: dataaxiom/ghcr-cleanup-action@v1
         with:
           packages: ${{ steps.images.outputs.packages }}
-          delete-tags: ${{ env.CANDIDATE }}
+          delete-tags: ${{ inputs.from }}
