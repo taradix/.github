@@ -51,6 +51,23 @@ Shared CI for the taradix repositories.
       promote: true
   ```
 
+  For a job whose tests don't run the images, `output` skips loading them,
+  which takes minutes for large images: `cacheonly` on pull requests only
+  checks that they build, and `registry` on main pushes them as candidates.
+
+  ```yaml
+  images:
+    env:
+      IMAGE_TAG: ${{ github.sha }}-candidate
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: taradix/.github/actions/build-images@<sha> # v2
+        with:
+          output: ${{ github.event_name == 'push' && 'registry' || 'cacheonly' }}
+  ```
+
   Pull requests push nothing but the `<image>:buildcache` layers. When a job
   fails on main, the candidates stay, so "Re-run failed jobs" works: a
   re-run of the test job pushes them again, and any other job finds them.

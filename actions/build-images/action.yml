@@ -1,8 +1,16 @@
 name: build-images
 description: >-
   Builds the images of the compose services with a build section in
-  compose.yml into the runner's Docker, tagged IMAGE_TAG, for the tests to
-  run. push-images then pushes those same images.
+  compose.yml, tagged IMAGE_TAG: into the runner's Docker for the tests to
+  run, for push-images to push those same images, or straight to ghcr.
+
+inputs:
+  output:
+    description: >-
+      Where the images go: docker, into the runner's Docker for the tests;
+      registry, pushed to ghcr without loading them, for jobs whose tests
+      don't run them; or cacheonly, only built, which checks that they build.
+    default: docker
 
 runs:
   using: composite
@@ -21,15 +29,25 @@ runs:
     # One service per image, since services can share one, cached at
     # <image>:buildcache in ghcr, so a run only rebuilds the layers that
     # changed.
+    # Loading copies each image out of BuildKit, which takes minutes for
+    # large ones even when every layer is cached.
     - name: Build images
       shell: bash
+      env:
+        OUTPUT: ${{ inputs.output }}
       run: |
         : "${IMAGE_TAG:?Set IMAGE_TAG, typically to the commit SHA}"
+        case "$OUTPUT" in
+          docker) output=(--load) ;;
+          registry) output=(--push) ;;
+          cacheonly) output=(--set '*.output=type=cacheonly') ;;
+          *) echo "::error::output is docker, registry or cacheonly, not $OUTPUT"; exit 1 ;;
+        esac
         docker compose config --format json \
           | jq -r '.services | to_entries | map(select(.value.build)) | unique_by(.value.image) | .[] | "\(.key) \(.value.image)"' \
           | while read -r service image; do
               cache="${image%:*}:buildcache"
-              docker buildx bake --load "$service" \
+              docker buildx bake "${output[@]}" "$service" \
                 --set "$service.cache-from=type=registry,ref=$cache" \
                 --set "$service.cache-to=type=registry,ref=$cache,mode=max" </dev/null
             done
