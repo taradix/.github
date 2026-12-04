@@ -38,16 +38,16 @@ runs:
       run: |
         : "${IMAGE_TAG:?Set IMAGE_TAG, typically to the commit SHA}"
         case "$OUTPUT" in
-          docker) output=(--load) ;;
-          registry) output=(--push) ;;
-          cacheonly) output=(--set '*.output=type=cacheonly') ;;
+          docker) flags=(--load) ;;
+          registry) flags=(--push) ;;
+          cacheonly) flags=(--set '*.output=type=cacheonly') ;;
           *) echo "::error::output is docker, registry or cacheonly, not $OUTPUT"; exit 1 ;;
         esac
         docker compose config --format json \
           | jq -r '.services | to_entries | map(select(.value.build)) | unique_by(.value.image) | .[] | "\(.key) \(.value.image)"' \
           | while read -r service image; do
               cache="${image%:*}:buildcache"
-              docker buildx bake "${output[@]}" "$service" \
+              docker buildx bake "${flags[@]}" "$service" \
                 --set "$service.cache-from=type=registry,ref=$cache" \
                 --set "$service.cache-to=type=registry,ref=$cache,mode=max" </dev/null
             done
