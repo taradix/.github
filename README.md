@@ -69,7 +69,7 @@ Shared CI for the taradix repositories.
   ```
 
   The images get the architecture of the runner: for an ARM64 server, run
-  the job on `ubuntu-24.04-arm`.
+  the job on `ubuntu-26.04-arm`.
 
   Pull requests push nothing but the `<image>:buildcache` layers. When a job
   fails on main, the candidates stay, so "Re-run failed jobs" works: a
@@ -95,7 +95,6 @@ Shared CI for the taradix repositories.
 - `promote-images.yml`: gives the `<sha>-candidate` images the commit SHA,
   the tag `server-deploy` uses, then removes the `-candidate` tags. Run it on
   main once every job passed, as in the `actions/build-images` example above.
-  Its `promote` input is deprecated and ignored.
 
 - `server-deploy.yml`: checks out the commit on the server over SSH and runs
   `make deploy`, which pulls its images. Needs the caller's `SSH_HOST`,
