@@ -32,10 +32,10 @@ Shared CI for the taradix repositories.
   ```
 
 - `build-images.yml`: builds the images of the compose services with a
-  `build` section, from `compose.yml`, `compose.test.yml` and
-  `compose.dev.yml`, and pushes them to ghcr tagged with the commit SHA. Jobs
-  that need the images, like integration tests with `IMAGE_TAG` set to the
-  SHA, depend on it, so production runs the images that were tested.
+  `build` section in `compose.yml`, and pushes them to ghcr tagged with the
+  commit SHA. Jobs that need the images, like integration tests with
+  `IMAGE_TAG` set to the SHA, depend on it, so production runs the images
+  that were tested.
 
   ```yaml
   images:
@@ -47,11 +47,6 @@ Shared CI for the taradix repositories.
 
   Each image's layers are cached at `<image>:buildcache` in ghcr, so a run
   only rebuilds and pushes the layers that changed.
-
-  It reads the `build` sections from `compose.yml`, or from `compose.yml`,
-  `compose.test.yml` and `compose.dev.yml` in repositories that still have
-  `compose.test.yml`. `compose-files` (colon-separated) overrides that;
-  `cleanup-images` takes it too.
 
   The images get the architecture of the runner. For an ARM64 server, build
   on an ARM64 runner instead of `ubuntu-latest`:

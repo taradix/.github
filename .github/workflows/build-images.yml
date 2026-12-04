@@ -1,18 +1,13 @@
 name: build-images
 
-# Builds the images of the compose services with a build section, from
-# compose.yml, compose.test.yml and compose.dev.yml, and pushes them to ghcr
-# tagged with the commit SHA, or the tag the caller passes, which it can
-# promote to the SHA with promote-images once the tests pass. The tests and
-# server-deploy then use those images, so production runs the images that
-# were tested.
+# Builds the images of the compose services with a build section in
+# compose.yml, and pushes them to ghcr tagged with the commit SHA, or the tag
+# the caller passes, which it can promote to the SHA with promote-images once
+# the tests pass. The tests and server-deploy then use those images, so
+# production runs the images that were tested.
 on:
   workflow_call:
     inputs:
-      compose-files:
-        description: Compose files with the build sections, separated by colons (COMPOSE_FILE). Empty picks them from the repository's layout.
-        type: string
-        default: ""
       tag:
         description: Tag of the images, like <sha>-candidate. Empty tags them with the commit SHA.
         type: string
@@ -42,21 +37,6 @@ jobs:
         with:
           submodules: true
 
-      # compose.yml alone, or the older three-file layout while repositories
-      # still have compose.test.yml. Drop that case once none does.
-      - name: Pick the compose files
-        env:
-          COMPOSE_FILES: ${{ inputs.compose-files }}
-        run: |
-          if [ -z "$COMPOSE_FILES" ]; then
-            if [ -e compose.test.yml ]; then
-              COMPOSE_FILES=compose.yml:compose.test.yml:compose.dev.yml
-            else
-              COMPOSE_FILES=compose.yml
-            fi
-          fi
-          echo "COMPOSE_FILE=$COMPOSE_FILES" >> "$GITHUB_ENV"
-
       - name: Set up Buildx
         uses: docker/setup-buildx-action@v4
 
@@ -68,19 +48,16 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       # No build args from the caller: the versions are the defaults pinned
-      # in the Dockerfiles and compose.dev.yml. One service per image, since
-      # services can share one, cached at <image>:buildcache in ghcr, so a
-      # run only rebuilds and pushes the layers that changed. bake ignores
-      # COMPOSE_FILE, hence the -f for each file.
+      # in the Dockerfiles. One service per image, since services can share
+      # one, cached at <image>:buildcache in ghcr, so a run only rebuilds and
+      # pushes the layers that changed.
       - name: Build and push images
         run: |
-          IFS=: read -ra names <<< "$COMPOSE_FILE"
-          files=(); for name in "${names[@]}"; do files+=(-f "$name"); done
           docker compose config --format json \
             | jq -r '.services | to_entries | map(select(.value.build)) | unique_by(.value.image) | .[] | "\(.key) \(.value.image)"' \
             | while read -r service image; do
                 cache="${image%:*}:buildcache"
-                docker buildx bake "${files[@]}" --push "$service" \
+                docker buildx bake --push "$service" \
                   --set "$service.cache-from=type=registry,ref=$cache" \
                   --set "$service.cache-to=type=registry,ref=$cache,mode=max" </dev/null
               done
