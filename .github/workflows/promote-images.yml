@@ -16,10 +16,6 @@ on:
         description: Whether to tag them with the commit SHA, typically when the tests passed on a push to main.
         type: boolean
         required: true
-      compose-files:
-        description: Compose files with the build sections, separated by colons (COMPOSE_FILE). Empty picks them from the repository's layout.
-        type: string
-        default: ""
 
 jobs:
   promote:
@@ -31,26 +27,13 @@ jobs:
     # removal would delete.
     if: inputs.from != github.sha
     env:
+      COMPOSE_FILE: compose.yml
       FROM: ${{ inputs.from }}
     steps:
       - name: Check out
         uses: actions/checkout@v7
         with:
           submodules: true
-
-      # As in build-images.
-      - name: Pick the compose files
-        env:
-          COMPOSE_FILES: ${{ inputs.compose-files }}
-        run: |
-          if [ -z "$COMPOSE_FILES" ]; then
-            if [ -e compose.test.yml ]; then
-              COMPOSE_FILES=compose.yml:compose.test.yml:compose.dev.yml
-            else
-              COMPOSE_FILES=compose.yml
-            fi
-          fi
-          echo "COMPOSE_FILE=$COMPOSE_FILES" >> "$GITHUB_ENV"
 
       - name: List the images
         id: images

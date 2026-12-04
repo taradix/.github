@@ -6,10 +6,6 @@ name: cleanup-images
 on:
   workflow_call:
     inputs:
-      compose-files:
-        description: Compose files with the build sections, separated by colons (COMPOSE_FILE). Empty picks them from the repository's layout.
-        type: string
-        default: ""
       dry-run:
         description: Only log what would be deleted.
         type: boolean
@@ -29,26 +25,13 @@ jobs:
     permissions:
       contents: read
       packages: write
+    env:
+      COMPOSE_FILE: compose.yml
     steps:
       - name: Check out
         uses: actions/checkout@v7
         with:
           submodules: true
-
-      # compose.yml alone, or the older three-file layout while repositories
-      # still have compose.test.yml. Drop that case once none does.
-      - name: Pick the compose files
-        env:
-          COMPOSE_FILES: ${{ inputs.compose-files }}
-        run: |
-          if [ -z "$COMPOSE_FILES" ]; then
-            if [ -e compose.test.yml ]; then
-              COMPOSE_FILES=compose.yml:compose.test.yml:compose.dev.yml
-            else
-              COMPOSE_FILES=compose.yml
-            fi
-          fi
-          echo "COMPOSE_FILE=$COMPOSE_FILES" >> "$GITHUB_ENV"
 
       # The packages of the images build-images builds.
       - name: List packages
