@@ -1,21 +1,21 @@
 name: promote-images
 
-# After the tests, for images that build-images pushed with another tag than
-# the commit SHA. When promote is true, each <image>:<from> also gets the
-# commit SHA, the tag server-deploy uses. Then the from tags go, which
-# deletes the images that weren't promoted, so nothing untested stays in
-# ghcr. The weekly cleanup-images catches what this misses.
+# Once every job passed on main, gives each <image>:<from>, the candidates
+# actions/push-images pushed, the commit SHA, the tag server-deploy uses.
+# Then the from tags go. When a job fails, callers don't run it, so the
+# candidates stay for a re-run, and cleanup-images deletes them later.
 on:
   workflow_call:
     inputs:
       from:
-        description: Tag the images were pushed with, typically build-images' tag output.
+        description: Tag the images were pushed with, like <sha>-candidate.
         type: string
         required: true
+      # shortcut: ignored, kept so callers passing promote: true don't break; remove once none does.
       promote:
-        description: Whether to tag them with the commit SHA, typically when the tests passed on a push to main.
+        description: Deprecated and ignored, the images are always promoted.
         type: boolean
-        required: true
+        default: true
 
 jobs:
   promote:
@@ -23,9 +23,6 @@ jobs:
     permissions:
       contents: read
       packages: write
-    # Nothing to do for images already tagged with the commit SHA, which the
-    # removal would delete.
-    if: inputs.from != github.sha
     env:
       FROM: ${{ inputs.from }}
     steps:
@@ -51,7 +48,6 @@ jobs:
       # Copies each manifest under the new tag, without rebuilding or
       # uploading layers.
       - name: Promote the images
-        if: inputs.promote
         env:
           IMAGES: ${{ steps.images.outputs.images }}
         run: |
@@ -59,9 +55,8 @@ jobs:
             docker buildx imagetools create --tag "$image:$GITHUB_SHA" "$image:$FROM"
           done
 
-      # Unlinks the tag from promoted images, and deletes the others with
-      # their children. Doesn't fail the run: ghcr's listing can lag, and the
-      # weekly cleanup removes what's left.
+      # Unlinks the tag from the promoted images. Doesn't fail the run: ghcr's
+      # listing can lag, and the weekly cleanup removes what's left.
       - name: Remove the from tags
         continue-on-error: true
         uses: dataaxiom/ghcr-cleanup-action@v1

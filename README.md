@@ -68,6 +68,9 @@ Shared CI for the taradix repositories.
           output: ${{ github.event_name == 'push' && 'registry' || 'cacheonly' }}
   ```
 
+  The images get the architecture of the runner: for an ARM64 server, run
+  the job on `ubuntu-24.04-arm`.
+
   Pull requests push nothing but the `<image>:buildcache` layers. When a job
   fails on main, the candidates stay, so "Re-run failed jobs" works: a
   re-run of the test job pushes them again, and any other job finds them.
@@ -89,60 +92,10 @@ Shared CI for the taradix repositories.
       secrets: inherit
   ```
 
-- `build-images.yml`: builds the images of the compose services with a
-  `build` section in `compose.yml`, and pushes them to ghcr tagged with the
-  commit SHA. Jobs that need the images, like integration tests with
-  `IMAGE_TAG` set to the SHA, depend on it, so production runs the images
-  that were tested.
-
-  ```yaml
-  images:
-    permissions:
-      contents: read
-      packages: write
-    uses: taradix/.github/.github/workflows/build-images.yml@<sha> # v2
-  ```
-
-  Each image's layers are cached at `<image>:buildcache` in ghcr, so a run
-  only rebuilds and pushes the layers that changed.
-
-  The images get the architecture of the runner. For an ARM64 server, build
-  on an ARM64 runner instead of `ubuntu-latest`:
-
-  ```yaml
-    with:
-      runs-on: ubuntu-24.04-arm
-  ```
-
-- `promote-images.yml`: for images `build-images` pushed with a `tag` other
-  than the commit SHA, like `<sha>-candidate`, it runs after the tests. When
-  `promote` is true, it also tags each image with the commit SHA, the tag
-  `server-deploy` uses. Then it removes the `from` tags, deleting the images
-  that weren't promoted, so ghcr only keeps tested images. It does nothing
-  when `from` is the commit SHA.
-
-  ```yaml
-  images:
-    uses: taradix/.github/.github/workflows/build-images.yml@<sha> # v2
-    with:
-      tag: ${{ github.sha }}-candidate
-
-  backend-test:
-    needs: images
-    env:
-      IMAGE_TAG: ${{ needs.images.outputs.tag }}
-
-  promote:
-    if: always()
-    needs: [images, backend-test]
-    permissions:
-      contents: read
-      packages: write
-    uses: taradix/.github/.github/workflows/promote-images.yml@<sha> # v2
-    with:
-      from: ${{ needs.images.outputs.tag }}
-      promote: ${{ github.event_name == 'push' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
-  ```
+- `promote-images.yml`: gives the `<sha>-candidate` images the commit SHA,
+  the tag `server-deploy` uses, then removes the `-candidate` tags. Run it on
+  main once every job passed, as in the `actions/build-images` example above.
+  Its `promote` input is deprecated and ignored.
 
 - `server-deploy.yml`: checks out the commit on the server over SSH and runs
   `make deploy`, which pulls its images. Needs the caller's `SSH_HOST`,
@@ -152,12 +105,12 @@ Shared CI for the taradix repositories.
 
   ```yaml
   server-deploy:
-    needs: [images, backend-test]
+    needs: promote
     uses: taradix/.github/.github/workflows/server-deploy.yml@<sha> # v2
     secrets: inherit
   ```
 
-- `cleanup-images.yml`: deletes the images `build-images` pushed that are
+- `cleanup-images.yml`: deletes the images `actions/push-images` pushed that are
   older than 30 days, keeping `buildcache` and the 10 newest tagged images.
   Untagged versions go too, but not the platform and attestation children of
   kept images. Run it on a schedule:

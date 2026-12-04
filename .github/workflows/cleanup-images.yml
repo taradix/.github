@@ -1,8 +1,9 @@
 name: cleanup-images
 
-# Deletes the old images build-images pushed: every run, pull requests
-# included, pushes a :<sha> tag per image. Keeps buildcache, the newest
-# tagged images and anything recent, so recent commits can be redeployed.
+# Deletes the old images actions/push-images pushed from main: promoted
+# :<sha> ones, and the candidates of runs that failed. Keeps buildcache, the
+# newest tagged images and anything recent, so recent commits can be
+# redeployed, and candidates outlive GitHub's 30-day re-run window.
 on:
   workflow_call:
     inputs:
