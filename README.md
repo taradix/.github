@@ -48,7 +48,6 @@ Shared CI for the taradix repositories.
     uses: taradix/.github/.github/workflows/promote-images.yml@<sha> # v2
     with:
       from: ${{ github.sha }}-candidate
-      promote: true
   ```
 
   For a job whose tests don't run the images, `output` skips loading them,
