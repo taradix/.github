@@ -27,7 +27,6 @@ jobs:
     # removal would delete.
     if: inputs.from != github.sha
     env:
-      COMPOSE_FILE: compose.yml
       FROM: ${{ inputs.from }}
     steps:
       - name: Check out
