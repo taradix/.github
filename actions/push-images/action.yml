@@ -1,0 +1,17 @@
+name: push-images
+description: >-
+  Pushes the images build-images built in the same job, typically once the
+  tests passed on a push to main.
+
+runs:
+  using: composite
+  steps:
+    - name: Push images
+      shell: bash
+      run: |
+        : "${IMAGE_TAG:?Set IMAGE_TAG, typically to the commit SHA}"
+        docker compose config --format json \
+          | jq -r '[.services[] | select(.build) | .image] | unique | .[]' \
+          | while read -r image; do
+              docker push --quiet "$image"
+            done

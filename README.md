@@ -16,6 +16,32 @@ Shared CI for the taradix repositories.
       working-directory: backend
   ```
 
+- `actions/build-images` and `actions/push-images`: build the images of the
+  compose services with a `build` section in `compose.yml` into the runner's
+  Docker, tagged `IMAGE_TAG`, then push those same images. Used in the job
+  that tests them, the tests run the images that get pushed, and nothing
+  untested reaches ghcr. Re-running a failed job rebuilds them, mostly from
+  the `<image>:buildcache` layers in ghcr.
+
+  ```yaml
+  backend-test:
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE_TAG: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: taradix/.github/actions/build-images@<sha> # v2
+      - run: make test
+      - uses: taradix/.github/actions/push-images@<sha> # v2
+        if: github.event_name == 'push'
+  ```
+
+  `server-deploy` then needs that job.
+
 ## Reusable workflows
 
 - `renovate-approve.yml`: approves Renovate's pull requests, with the caller's
