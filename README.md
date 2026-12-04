@@ -16,6 +16,47 @@ Shared CI for the taradix repositories.
       working-directory: backend
   ```
 
+- `actions/build-images` and `actions/push-images`: build the images of the
+  compose services with a `build` section in `compose.yml` into the runner's
+  Docker, tagged `IMAGE_TAG`, then push those same images. Used in the job
+  that tests them, with `IMAGE_TAG` set to `<sha>-candidate`, so the tests run
+  the images that get pushed. On main, `promote-images` then tags them with
+  the commit SHA once every job passed, and `server-deploy` needs it.
+
+  ```yaml
+  backend-test:
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE_TAG: ${{ github.sha }}-candidate
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: taradix/.github/actions/build-images@<sha> # v2
+      - run: make test
+      - uses: taradix/.github/actions/push-images@<sha> # v2
+        if: github.event_name == 'push'
+
+  promote:
+    if: github.event_name == 'push'
+    needs: [check, backend-test, frontend-test]
+    permissions:
+      contents: read
+      packages: write
+    uses: taradix/.github/.github/workflows/promote-images.yml@<sha> # v2
+    with:
+      from: ${{ github.sha }}-candidate
+      promote: true
+  ```
+
+  Pull requests push nothing but the `<image>:buildcache` layers. When a job
+  fails on main, the candidates stay, so "Re-run failed jobs" works: a
+  re-run of the test job pushes them again, and any other job finds them.
+  `cleanup-images` deletes the ones left after 30 days, the window in which
+  GitHub allows re-runs.
+
 ## Reusable workflows
 
 - `renovate-approve.yml`: approves Renovate's pull requests, with the caller's
