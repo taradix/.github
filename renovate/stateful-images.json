@@ -1,0 +1,30 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Open but never automerge updates that can migrate or reset persistent data.",
+  "packageRules": [
+    {
+      "description": "A new major of these images can change their data format.",
+      "matchDatasources": ["docker"],
+      "matchUpdateTypes": ["major"],
+      "matchPackageNames": [
+        "postgres",
+        "mariadb",
+        "redis",
+        "influxdb",
+        "eclipse-mosquitto",
+        "quay.io/keycloak/keycloak",
+        "grafana/grafana",
+        "grafana/loki",
+        "prom/prometheus"
+      ],
+      "automerge": false
+    },
+    {
+      "description": "MediaWiki and Mailman change their schema in minor releases.",
+      "matchDatasources": ["docker"],
+      "matchUpdateTypes": ["major", "minor"],
+      "matchPackageNames": ["mediawiki", "maxking/**"],
+      "automerge": false
+    }
+  ]
+}

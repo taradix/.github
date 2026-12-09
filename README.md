@@ -129,6 +129,20 @@ Shared CI for the taradix repositories.
   `GITHUB_TOKEN` can only delete versions of packages that give the
   repository the Admin role, under the package's Manage Actions access.
 
+## Renovate presets
+
+- `renovate/stateful-images.json`: Renovate still opens the PRs for updates
+  that can migrate or reset persistent data (majors of databases and other
+  stateful images, and minors of MediaWiki and Mailman), but leaves them for
+  a person to merge. Extend it after `config:recommended`:
+
+  ```json
+  "extends": [
+    "config:recommended",
+    "github>taradix/.github//renovate/stateful-images"
+  ]
+  ```
+
 ## Versioning
 
 Compatible changes move the major tag (`v1`); breaking changes get the next
