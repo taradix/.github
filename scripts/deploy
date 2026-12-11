@@ -1,0 +1,11 @@
+#!/bin/sh
+# Forced command for deploy keys: $1 is fixed in authorized_keys, the client only sends a commit SHA.
+set -eu
+sha=$(printf '%s' "${SSH_ORIGINAL_COMMAND:-}" | tr -d '[:space:]')
+case $sha in ''|*[!0-9a-f]*) echo "expected a commit sha" >&2; exit 1;; esac
+[ ${#sha} -eq 40 ] || { echo "expected a 40-char sha" >&2; exit 1; }
+cd "$1"
+git fetch origin
+git checkout --detach "$sha"
+git submodule update --init --recursive
+exec make deploy
