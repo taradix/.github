@@ -8,4 +8,4 @@ cd "$1"
 git fetch origin
 git checkout --detach "$sha"
 git submodule update --init --recursive
-exec make deploy
+exec flock /tmp/deploy.lock make deploy

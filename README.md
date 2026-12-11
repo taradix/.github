@@ -97,7 +97,8 @@ Shared CI for the taradix repositories.
 
 - `server-deploy.yml`: sends the commit SHA over SSH to the key's forced
   command, `scripts/deploy`, which checks it out in the project's directory
-  and runs `make deploy`, which pulls its images. Needs the caller's
+  and runs `make deploy`, which pulls its images. Deploys on one host take
+  turns, holding `/tmp/deploy.lock`. Needs the caller's
   `SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY` and `SSH_PORT` secrets. Call it
   after the tests pass; on `workflow_dispatch`, it redeploys the branch head.
   Roll back with `git revert`.
