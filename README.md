@@ -10,7 +10,7 @@ Shared CI for the taradix repositories.
   environments get the same Python.
 
   ```yaml
-  - uses: taradix/.github/actions/setup-uv-env@<sha> # v2
+  - uses: taradix/.github/actions/setup-uv-env@<sha> # v3
     with:
       extras: test
       working-directory: backend
@@ -34,9 +34,9 @@ Shared CI for the taradix repositories.
       - uses: actions/checkout@v7
         with:
           submodules: true
-      - uses: taradix/.github/actions/build-images@<sha> # v2
+      - uses: taradix/.github/actions/build-images@<sha> # v3
       - run: make test
-      - uses: taradix/.github/actions/push-images@<sha> # v2
+      - uses: taradix/.github/actions/push-images@<sha> # v3
         if: github.event_name == 'push'
 
   promote:
@@ -45,7 +45,7 @@ Shared CI for the taradix repositories.
     permissions:
       contents: read
       packages: write
-    uses: taradix/.github/.github/workflows/promote-images.yml@<sha> # v2
+    uses: taradix/.github/.github/workflows/promote-images.yml@<sha> # v3
     with:
       from: ${{ github.sha }}-candidate
   ```
@@ -62,7 +62,7 @@ Shared CI for the taradix repositories.
       - uses: actions/checkout@v7
         with:
           submodules: true
-      - uses: taradix/.github/actions/build-images@<sha> # v2
+      - uses: taradix/.github/actions/build-images@<sha> # v3
         with:
           output: ${{ github.event_name == 'push' && 'registry' || 'cacheonly' }}
   ```
@@ -87,7 +87,7 @@ Shared CI for the taradix repositories.
       types: [opened, synchronize, reopened]
   jobs:
     auto-approve:
-      uses: taradix/.github/.github/workflows/renovate-approve.yml@<sha> # v2
+      uses: taradix/.github/.github/workflows/renovate-approve.yml@<sha> # v3
       secrets: inherit
   ```
 
@@ -95,18 +95,30 @@ Shared CI for the taradix repositories.
   the tag `server-deploy` uses, then removes the `-candidate` tags. Run it on
   main once every job passed, as in the `actions/build-images` example above.
 
-- `server-deploy.yml`: checks out the commit on the server over SSH and runs
-  `make deploy`, which pulls its images. Needs the caller's `SSH_HOST`,
-  `SSH_USER`, `SSH_PRIVATE_KEY`, `SSH_PORT` and `WORK_DIR` secrets. Call it
+- `server-deploy.yml`: sends the commit SHA over SSH to the key's forced
+  command, `scripts/deploy`, which checks it out in the project's directory
+  and runs `make deploy`, which pulls its images. Needs the caller's
+  `SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY` and `SSH_PORT` secrets. Call it
   after the tests pass; on `workflow_dispatch`, it redeploys the branch head.
   Roll back with `git revert`.
 
   ```yaml
   server-deploy:
     needs: promote
-    uses: taradix/.github/.github/workflows/server-deploy.yml@<sha> # v2
+    uses: taradix/.github/.github/workflows/server-deploy.yml@<sha> # v3
     secrets: inherit
   ```
+
+  On the server, install `scripts/deploy` as `/usr/local/bin/deploy`, owned
+  by root, and give each project its own key, restricted to its directory in
+  the deploy user's `~/.ssh/authorized_keys`:
+
+  ```
+  restrict,command="/usr/local/bin/deploy /srv/<project>" ssh-ed25519 AAAA... deploy-<project>
+  ```
+
+  The deploy user needs a real shell, like `/bin/sh`: sshd runs the forced
+  command through it.
 
 - `cleanup-images.yml`: deletes the images `actions/push-images` pushed that are
   older than 30 days, keeping `buildcache` and the 10 newest tagged images.
@@ -123,7 +135,7 @@ Shared CI for the taradix repositories.
       permissions:
         contents: read
         packages: write
-      uses: taradix/.github/.github/workflows/cleanup-images.yml@<sha> # v2
+      uses: taradix/.github/.github/workflows/cleanup-images.yml@<sha> # v3
   ```
 
   `GITHUB_TOKEN` can only delete versions of packages that give the

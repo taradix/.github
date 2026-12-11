@@ -1,7 +1,7 @@
 name: server-deploy
 
-# Deploys the commit, whose images build-images pushed to ghcr, by checking
-# it out on the server over SSH and running make deploy.
+# Deploys the commit, whose images build-images pushed to ghcr, by sending its
+# SHA over SSH to the key's forced command, scripts/deploy.
 on:
   workflow_call:
 
@@ -20,10 +20,4 @@ jobs:
           port: ${{ secrets.SSH_PORT }}
           # Pulling large images, like CUDA ones, can outlast the 10m default.
           command_timeout: 30m
-          script: |
-            set -eu
-            cd "${{ secrets.WORK_DIR }}"
-            git fetch origin
-            git checkout --detach "${{ github.sha }}"
-            git submodule update --init --recursive
-            make deploy
+          script: ${{ github.sha }}
