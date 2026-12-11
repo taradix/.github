@@ -8,5 +8,4 @@ cd "$1"
 git fetch origin
 git checkout --detach "$sha"
 git submodule update --init --recursive
-# One deploy per host at a time: each make deploy prunes images another may have just pulled.
 exec flock /tmp/deploy.lock make deploy
