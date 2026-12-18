@@ -4,12 +4,18 @@ name: server-deploy
 # SHA over SSH to the key's forced command, scripts/deploy.
 on:
   workflow_call:
+    inputs:
+      environment:
+        description: GitHub environment holding the SSH secrets, named after the host.
+        type: string
+        required: true
 
-concurrency: server-deploy-${{ github.repository }}
+concurrency: server-deploy-${{ github.repository }}-${{ inputs.environment }}
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
     steps:
       - name: Deploy
         uses: appleboy/ssh-action@v1.2.5

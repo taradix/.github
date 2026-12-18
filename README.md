@@ -98,17 +98,23 @@ Shared CI for the taradix repositories.
 - `server-deploy.yml`: sends the commit SHA over SSH to the key's forced
   command, `scripts/deploy`, which checks it out in the project's directory
   and runs `make deploy`, which pulls its images. Deploys on one host take
-  turns, holding `/tmp/deploy.lock`. Needs the caller's
-  `SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY` and `SSH_PORT` secrets. Call it
+  turns, holding `/tmp/deploy.lock`. Needs the `SSH_HOST`, `SSH_USER`,
+  `SSH_PRIVATE_KEY` and `SSH_PORT` secrets in the `environment` it's given,
+  named after the host and restricted to `main`. Call it
   after the tests pass; on `workflow_dispatch`, it redeploys the branch head.
   Roll back with `git revert`.
 
   ```yaml
   server-deploy:
     needs: promote
-    uses: taradix/.github/.github/workflows/server-deploy.yml@<sha> # v3
+    uses: taradix/.github/.github/workflows/server-deploy.yml@<sha> # v4
+    with:
+      environment: mx
     secrets: inherit
   ```
+
+  For several hosts, run it in a matrix with `max-parallel: 1` and
+  `environment: ${{ matrix.host }}`.
 
   On the server, install `scripts/deploy` as `/usr/local/bin/deploy`, owned
   by root, and give each project its own key, restricted to its directory in
