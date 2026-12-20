@@ -148,6 +148,25 @@ Shared CI for the taradix repositories.
   `GITHUB_TOKEN` can only delete versions of packages that give the
   repository the Admin role, under the package's Manage Actions access.
 
+## Renovate preset
+
+`default.json` is the Renovate config the taradix repositories share:
+`config:recommended`, automerge of squashed pull requests once the checks
+pass, git submodules, lock file maintenance, the `# renovate:` comments on
+`*_VERSION :=` lines of Makefiles (taramatic), and the typescript, eslint,
+python and node groups. Each repository extends it in `.github/renovate.json`
+and adds only its own rules:
+
+```json
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["github>taradix/.github"]
+}
+```
+
+Renovate reads the preset from main, so a merged change applies to every
+repository on its next run, without a tag.
+
 ## Versioning
 
 Compatible changes move the major tag (`v1`); breaking changes get the next
