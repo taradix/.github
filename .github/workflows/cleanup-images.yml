@@ -28,7 +28,7 @@ jobs:
       packages: write
     steps:
       - name: Check out
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           submodules: true
 
@@ -42,7 +42,7 @@ jobs:
       # Deleting an image deletes its platform and attestation children,
       # and keeping one keeps them.
       - name: Delete old images
-        uses: dataaxiom/ghcr-cleanup-action@v1
+        uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1
         with:
           packages: ${{ steps.packages.outputs.packages }}
           exclude-tags: buildcache
