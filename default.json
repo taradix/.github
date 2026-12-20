@@ -32,6 +32,11 @@
       "groupName": "typescript"
     },
     {
+      "description": "TypeScript 7 waits for typescript-eslint peer support.",
+      "matchPackageNames": ["typescript"],
+      "allowedVersions": "<7"
+    },
+    {
       "matchPackageNames": ["eslint", "@eslint/js"],
       "groupName": "eslint"
     },
