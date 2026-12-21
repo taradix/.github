@@ -84,10 +84,11 @@ includes it, with that project's submodule on your branch.
 
 ## Testing the published images
 
-The backend tests build the images from source. With `IMAGE_TAG` set, as in
-CI, they test the prebuilt `ghcr.io/taradix/<project>-*` images with that tag
-instead, as they will be published. Local builds are tagged `dev`, so this
-tests the images of the last build:
+In a project with a `backend`, its tests build the images from source. With
+`IMAGE_TAG` set, as in CI, they test the prebuilt
+`ghcr.io/taradix/<project>-*` images with that tag instead, as they will be
+published. Local builds are tagged `dev`, so this tests the images of the
+last build:
 
 ```text
 IMAGE_TAG=dev make -C backend test
@@ -107,8 +108,9 @@ Read more about [Alembic](https://alembic.sqlalchemy.org/en/latest/).
 
 ## Building the docs
 
-Build the docs in `docs` with [Sphinx](https://www.sphinx-doc.org/en/master/),
-or with `-C backend` when they are in `backend/docs`:
+In a project with `docs` or `backend/docs`, build them with
+[Sphinx](https://www.sphinx-doc.org/en/master/), adding `-C backend` for
+`backend/docs`:
 
 ```text
 make docs
@@ -123,8 +125,8 @@ uv run sphinx-apidoc --force --implicit-namespaces -o docs <package>
 
 ## Building the Android app
 
-The app in `android` builds with Gradle, and takes the Maps key as a
-property:
+In a project with `android`, the app builds with Gradle, and takes the Maps
+key as a property:
 
 ```text
 cd android
