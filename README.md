@@ -1,6 +1,7 @@
 # taradix/.github
 
-Shared CI for the taradix repositories.
+Shared CI, Renovate preset and docs for the taradix repositories. The docs
+are in `docs/`, linked from the organization profile, `profile/README.md`.
 
 ## Actions
 
