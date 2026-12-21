@@ -26,8 +26,8 @@ Include the following in your patch:
 - In a project with a `CHANGES.rst`, an entry in the same style as the other
   entries.
 
-Python code is linted with [Ruff](https://docs.astral.sh/ruff/), which
-`make check` runs, and follows the [style guide](style_guide.md). Go code is
+Code follows the [style guide](style_guide.md). Python code is linted with
+[Ruff](https://docs.astral.sh/ruff/), which `make check` runs. Go code is
 formatted with `gofmt` and checked with `go vet`.
 
 ## Setup

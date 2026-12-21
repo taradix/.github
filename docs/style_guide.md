@@ -1,7 +1,7 @@
 # Style Guide
 
-This style guide extends [PEP 8](http://www.python.org/peps/pep-0008.html)
-with recommendations that should be followed in the taradix projects.
+This style guide has recommendations that should be followed in the taradix
+projects.
 
 ## Logging
 
