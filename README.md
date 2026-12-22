@@ -11,7 +11,7 @@ are in `docs/`, linked from the organization profile, `profile/README.md`.
   environments get the same Python.
 
   ```yaml
-  - uses: taradix/.github/actions/setup-uv-env@<sha> # v3
+  - uses: taradix/.github/actions/setup-uv-env@<sha> # vN
     with:
       extras: test
       working-directory: backend
@@ -35,9 +35,9 @@ are in `docs/`, linked from the organization profile, `profile/README.md`.
       - uses: actions/checkout@v7
         with:
           submodules: true
-      - uses: taradix/.github/actions/build-images@<sha> # v3
+      - uses: taradix/.github/actions/build-images@<sha> # vN
       - run: make test
-      - uses: taradix/.github/actions/push-images@<sha> # v3
+      - uses: taradix/.github/actions/push-images@<sha> # vN
         if: github.event_name == 'push'
 
   promote:
@@ -46,7 +46,7 @@ are in `docs/`, linked from the organization profile, `profile/README.md`.
     permissions:
       contents: read
       packages: write
-    uses: taradix/.github/.github/workflows/promote-images.yml@<sha> # v3
+    uses: taradix/.github/.github/workflows/promote-images.yml@<sha> # vN
     with:
       from: ${{ github.sha }}-candidate
   ```
@@ -63,7 +63,7 @@ are in `docs/`, linked from the organization profile, `profile/README.md`.
       - uses: actions/checkout@v7
         with:
           submodules: true
-      - uses: taradix/.github/actions/build-images@<sha> # v3
+      - uses: taradix/.github/actions/build-images@<sha> # vN
         with:
           output: ${{ github.event_name == 'push' && 'registry' || 'cacheonly' }}
   ```
@@ -88,7 +88,7 @@ are in `docs/`, linked from the organization profile, `profile/README.md`.
       types: [opened, synchronize, reopened]
   jobs:
     auto-approve:
-      uses: taradix/.github/.github/workflows/renovate-approve.yml@<sha> # v3
+      uses: taradix/.github/.github/workflows/renovate-approve.yml@<sha> # vN
       secrets: inherit
   ```
 
@@ -108,7 +108,7 @@ are in `docs/`, linked from the organization profile, `profile/README.md`.
   ```yaml
   server-deploy:
     needs: promote
-    uses: taradix/.github/.github/workflows/server-deploy.yml@<sha> # v4
+    uses: taradix/.github/.github/workflows/server-deploy.yml@<sha> # vN
     with:
       environment: mx
     secrets: inherit
@@ -143,7 +143,7 @@ are in `docs/`, linked from the organization profile, `profile/README.md`.
       permissions:
         contents: read
         packages: write
-      uses: taradix/.github/.github/workflows/cleanup-images.yml@<sha> # v3
+      uses: taradix/.github/.github/workflows/cleanup-images.yml@<sha> # vN
   ```
 
   `GITHUB_TOKEN` can only delete versions of packages that give the
