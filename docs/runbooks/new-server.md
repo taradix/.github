@@ -44,16 +44,17 @@ your machine with admin access to the projects.
    sudo -u deploy git clone --recurse-submodules https://github.com/taradix/<project> /srv/<project>
    ```
 
-6. For each project, give it its own key, restricted to its directory, in
-   `~deploy/.ssh/authorized_keys`:
+6. For each project, from a checkout of this repository on your machine, give
+   it its own deploy key, restricted to its directory, and store the key and
+   the host in the project's environment named after the host:
 
-   ```
-   restrict,command="/usr/local/bin/deploy /srv/<project>" ssh-ed25519 AAAA... deploy-<project>
+   ```sh
+   scripts/setup-deploy-env <project> <env> <ssh-host> [ssh-port]
    ```
 
-   Then store the private key and the host in the project's environment, named
-   after the host and restricted to `main`, as the `SSH_HOST`, `SSH_USER`
-   (`deploy`), `SSH_PRIVATE_KEY` and `SSH_PORT` secrets.
+   `<ssh-host>` becomes the `SSH_HOST` secret, so use the name GitHub's
+   runners reach, not an alias from your `~/.ssh/config`. Run it again to
+   replace the key.
 
 7. Deploy taramux first: the projects behind it need it to get their
    certificates ([ADR 1](../adr/0001-taramux-owns-the-web-ports.md)). Then

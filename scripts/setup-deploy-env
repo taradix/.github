@@ -1,0 +1,32 @@
+#!/bin/sh
+# Usage: setup-deploy-env <project> <env> <ssh-host> [ssh-port]
+# Authorizes a new deploy key for /srv/<project> on the host, replacing the
+# project's previous key for that env, then stores it with the host in the
+# taradix/<project> environment, restricted to main.
+set -eu
+[ $# -ge 3 ] || { echo "usage: $0 <project> <env> <ssh-host> [ssh-port]" >&2; exit 1; }
+project=$1 env=$2 host=$3 port=${4:-22}
+for arg in "$project" "$env"; do
+  case $arg in ''|*[!a-z0-9-]*) echo "invalid name: $arg" >&2; exit 1;; esac
+done
+repo=taradix/$project
+comment=deploy-$project@$env
+
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+ssh-keygen -q -t ed25519 -N '' -C "$comment" -f "$dir/key"
+line="restrict,command=\"/usr/local/bin/deploy /srv/$project\" $(cat "$dir/key.pub")"
+
+ssh -t -p "$port" "$host" "sudo -u deploy sed -i '/ $comment\$/d' ~deploy/.ssh/authorized_keys &&
+  echo '$line' | sudo -u deploy tee -a ~deploy/.ssh/authorized_keys >/dev/null"
+
+gh api -X PUT "repos/$repo/environments/$env" --input - >/dev/null <<EOF
+{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
+EOF
+gh api "repos/$repo/environments/$env/deployment-branch-policies" --jq '.branch_policies[].name' | grep -qx main ||
+  gh api -X POST "repos/$repo/environments/$env/deployment-branch-policies" -f name=main >/dev/null
+
+gh secret set SSH_HOST --env "$env" --repo "$repo" --body "$host"
+gh secret set SSH_USER --env "$env" --repo "$repo" --body deploy
+gh secret set SSH_PORT --env "$env" --repo "$repo" --body "$port"
+gh secret set SSH_PRIVATE_KEY --env "$env" --repo "$repo" < "$dir/key"
