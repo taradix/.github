@@ -117,16 +117,8 @@ are in `docs/`, linked from the organization profile, `profile/README.md`.
   For several hosts, run it in a matrix with `max-parallel: 1` and
   `environment: ${{ matrix.host }}`.
 
-  On the server, install `scripts/deploy` as `/usr/local/bin/deploy`, owned
-  by root, and give each project its own key, restricted to its directory in
-  the deploy user's `~/.ssh/authorized_keys`:
-
-  ```
-  restrict,command="/usr/local/bin/deploy /srv/<project>" ssh-ed25519 AAAA... deploy-<project>
-  ```
-
-  The deploy user needs a real shell, like `/bin/sh`: sshd runs the forced
-  command through it.
+  To set up the server, follow the
+  [new server runbook](docs/runbooks/new-server.md).
 
 - `cleanup-images.yml`: deletes the images `actions/push-images` pushed that are
   older than 30 days, keeping `buildcache` and the 10 newest tagged images.
