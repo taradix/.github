@@ -58,7 +58,7 @@ and a dynamic DNS updater that can update the new host.
 
 ## Check
 
-- `dig +short NS <zone> @c.ca-servers.ca` (the `.ca` registry) lists the new
+- `dig +noall +authority NS <zone> @c.ca-servers.ca` (the `.ca` registry) lists the new
   host's nameservers.
 - The comparison in step 4 prints nothing once you replace `<old-ns>` with a
   public resolver, like `1.1.1.1`.
