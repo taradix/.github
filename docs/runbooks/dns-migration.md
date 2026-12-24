@@ -8,18 +8,28 @@ and a dynamic DNS updater that can update the new host.
 
 ## Steps
 
-1. A day ahead, lower the TTL of every record at the old host to 300, so
-   the old answers expire quickly after the switch.
+1. A day ahead, lower the TTL of every record above 300 at the old host to
+   300, so the old answers expire quickly after the switch.
 
-2. List the old host's nameservers and the records, to compare later:
+2. List the old host's nameservers, for `<old-ns>` in step 4:
 
    ```sh
    dig +short NS <zone>
    ```
 
-   Copy every record from the old host's console into a zone file:
-   addresses, MX, the TXT records for SPF, DKIM and DMARC, CNAMEs, CAA.
-   Leave out `_domainconnect`.
+   Write the zone file from the host names in the old host's console,
+   leaving out `_domainconnect`, since old hosts usually refuse zone
+   transfers:
+
+   ```sh
+   for name in <zone> <host>.<zone> <...>; do
+     for type in A AAAA MX TXT CNAME CAA; do
+       dig +noall +answer "@<old-ns>" "$name" "$type"
+     done
+   done > <zone>.zone
+   ```
+
+   Check that the zone file has as many records as the console.
 
 3. Create the zone at the new host, and import the zone file.
 
