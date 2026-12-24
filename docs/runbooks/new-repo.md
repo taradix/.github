@@ -25,13 +25,16 @@ the project's name, like `taramdj`, and the hosts it deploys to.
    - `.github/CODEOWNERS`.
    - `.github/renovate.json`, extending `github>taradix/.github`, and
      `.github/workflows/renovate.yaml`, which calls `renovate-approve.yml`.
+     A fork keeps it at the root, as `renovate.json`, where Renovate looks
+     first.
    - `.github/workflows/test.yml`, which builds, tests and pushes the
      images, then on main promotes them and calls the project's
      `server-deploy.yml`, which can also run by hand; and
      `.github/workflows/cleanup-images.yml`. Their jobs are in the
      [README](../../README.md).
    - `.python-version`, `.nvmrc` or `go.mod`, and a `Makefile` with `setup`,
-     `check`, `test` and `deploy`, as in [CONTRIBUTING](../CONTRIBUTING.md).
+     `check`, `test` and, if it deploys, `deploy`, as in
+     [CONTRIBUTING](../CONTRIBUTING.md). A Go project uses `go` instead.
 
 3. Once `test.yml` has run on a pull request, protect `main`: no deletion,
    no force push, changes through pull requests approved by a code owner,
@@ -87,7 +90,7 @@ the project's name, like `taramdj`, and the hosts it deploys to.
 
 7. Monitor it:
 
-   - A `healthcheck` for each service in `compose.yml`.
+   - A `healthcheck` for each long-running service in `compose.yml`.
    - If it has its own metrics, a Prometheus with its alerts in
      `prometheus/rules/` and their tests in `prometheus/tests/`, which set
      the `summary`, `description` and `severity` labels
