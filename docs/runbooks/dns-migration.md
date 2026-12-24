@@ -8,8 +8,8 @@ and a dynamic DNS updater that can update the new host.
 
 ## Steps
 
-1. A day ahead, lower the TTL of every record above 300 at the old host to 300, so
-   the old answers expire quickly after the switch.
+1. A day ahead, lower the TTL of every record above 300 at the old host to
+   300, so the old answers expire quickly after the switch.
 
 2. List the old host's nameservers, for `<old-ns>` in step 4:
 
