@@ -41,8 +41,9 @@ of a SQLite database, like tarameteo's, which writes back to its file.
 
 3. Restore a Postgres project's databases into a throwaway server on its
    network, with the same major version as its `database` service, and as the
-   `username` in its `borgmatic/config.yaml`. Create each database first, and
-   any other role that owns objects, like taramid's `taramid`:
+   `username` in its `borgmatic/config.yaml`. Create each database first,
+   unless it's named after the user, which the image already creates, and any
+   other role that owns objects, like taramid's `taramid`:
 
    ```sh
    docker run -d --rm --name drill-db --network <project>_default \
@@ -62,6 +63,7 @@ of a SQLite database, like tarameteo's, which writes back to its file.
    For other databases, extract the dumps instead and check them by hand:
 
    ```sh
+   docker compose exec borgmatic mkdir -p /tmp/drill
    docker compose exec borgmatic borgmatic extract --repository offsite --archive latest \
      --path borgmatic --destination /tmp/drill
    ```
@@ -69,16 +71,17 @@ of a SQLite database, like tarameteo's, which writes back to its file.
 4. Extract a volume and count its files, next to the live volume's:
 
    ```sh
+   docker compose exec borgmatic mkdir -p /tmp/drill
    docker compose exec borgmatic borgmatic extract --repository offsite --archive latest \
      --path backup/<volume> --destination /tmp/drill
    docker compose exec borgmatic sh -c \
      'find /tmp/drill/backup/<volume> -type f | wc -l; find /backup/<volume> -type f | wc -l'
    ```
 
-5. Delete the decrypted copies:
+5. Delete the decrypted copies, with the throwaway server's volume:
 
    ```sh
-   docker rm -f drill-db
+   docker rm -fv drill-db
    docker compose exec borgmatic rm -rf /tmp/drill
    ```
 
