@@ -66,6 +66,10 @@ the project's name, like `taramdj`, and the hosts it deploys to.
    ```
 
    Actor 5 is the repository admin role, which can merge without waiting.
+   Require each job of a matrix by name, like taralog's `test (3.12)`, not
+   only a job that `needs` it, since a skipped job counts as passing. When
+   the matrix changes, update the names, or its pull requests wait for
+   checks that never come.
 
 4. After the first push to main, make each of its images public, under the
    package's settings, Danger Zone, so the hosts can pull them without
