@@ -69,7 +69,11 @@ are in `docs/`, linked from the organization profile, `profile/README.md`.
   ```
 
   The images get the architecture of the runner: for an ARM64 server, run
-  the job on `ubuntu-26.04-arm`.
+  the job on `ubuntu-26.04-arm`. For servers of both, `platforms` builds
+  each image for all of them, like `linux/amd64,linux/arm64`, with `output`
+  `registry` or `cacheonly`. The runner emulates no other architecture, so
+  this suits images whose Dockerfile has no `RUN` step, like one that adds
+  files to a multi-platform base.
 
   Pull requests push nothing but the `<image>:buildcache` layers. When a job
   fails on main, the candidates stay, so "Re-run failed jobs" works: a

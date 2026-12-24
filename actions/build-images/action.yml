@@ -11,6 +11,11 @@ inputs:
       registry, pushed to ghcr without loading them, for jobs whose tests
       don't run them; or cacheonly, only built, which checks that they build.
     default: docker
+  platforms:
+    description: >-
+      Platforms to build for, like linux/amd64,linux/arm64, with registry or
+      cacheonly. By default, the runner's.
+    default: ''
 
 runs:
   using: composite
@@ -35,6 +40,7 @@ runs:
       shell: bash
       env:
         OUTPUT: ${{ inputs.output }}
+        PLATFORMS: ${{ inputs.platforms }}
       run: |
         : "${IMAGE_TAG:?Set IMAGE_TAG, typically to the commit SHA}"
         case "$OUTPUT" in
@@ -43,6 +49,10 @@ runs:
           cacheonly) flags=(--set '*.output=type=cacheonly') ;;
           *) echo "::error::output is docker, registry or cacheonly, not $OUTPUT"; exit 1 ;;
         esac
+        if [ -n "$PLATFORMS" ]; then
+          [ "$OUTPUT" != docker ] || { echo "::error::platforms needs output registry or cacheonly, since the runner's Docker holds one platform"; exit 1; }
+          flags+=(--set "*.platform=$PLATFORMS")
+        fi
         docker compose config --format json \
           | jq -r '.services | to_entries | map(select(.value.build)) | unique_by(.value.image) | .[] | "\(.key) \(.value.image)"' \
           | while read -r service image; do
