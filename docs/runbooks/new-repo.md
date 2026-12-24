@@ -48,7 +48,7 @@ the project's name, like `taramdj`, and the hosts it deploys to.
      "target": "branch",
      "enforcement": "active",
      "conditions": {"ref_name": {"include": ["refs/heads/main"], "exclude": []}},
-     "bypass_actors": [{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}],
+     "bypass_actors": [{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "pull_request"}],
      "rules": [
        {"type": "deletion"},
        {"type": "non_fast_forward"},
@@ -68,7 +68,8 @@ the project's name, like `taramdj`, and the hosts it deploys to.
    EOF
    ```
 
-   Actor 5 is the repository admin role, which can merge without waiting.
+   Actor 5 is the repository admin role, which can merge a pull request
+   without waiting, but not push to `main`, force push or delete it.
    Require each job of a matrix by name, like taralog's `test (3.12)`, not
    only a job that `needs` it, since a skipped job counts as passing. When
    the matrix changes, update the names, or its pull requests wait for
