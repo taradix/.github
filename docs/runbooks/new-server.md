@@ -56,10 +56,21 @@ your machine with admin access to the projects.
    runners reach, not an alias from your `~/.ssh/config`. Run it again to
    replace the key.
 
-7. Deploy taramux first: the projects behind it need it to get their
-   certificates ([ADR 1](../adr/0001-taramux-owns-the-web-ports.md)). Then
-   taraprobe ([ADR 2](../adr/0002-a-probe-per-host.md)), then the other
-   projects. Run each project's `server-deploy` workflow by hand.
+7. For each project with a certificate, taramux included, issue its first
+   certificate while nothing listens on port 80 yet, as in
+   [taracert](https://github.com/taradix/taracert#first-certificate). Its
+   names must already point to the host.
+
+8. Run each project's `server-deploy` workflow by hand, each after the
+   projects whose networks it joins, which its compose files list as
+   `external`:
+
+   1. tararchive, and the projects that join no other's network.
+   2. taralists, after taramail.
+   3. taraprobe ([ADR 2](../adr/0002-a-probe-per-host.md)).
+   4. tarapulse.
+   5. taramux, last, since it joins the network of every project it serves
+      ([ADR 1](../adr/0001-taramux-owns-the-web-ports.md)).
 
 ## Check
 
