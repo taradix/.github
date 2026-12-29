@@ -9,6 +9,10 @@ on:
         description: GitHub environment holding the SSH secrets, named after the host.
         type: string
         required: true
+      sha:
+        description: Commit on main to deploy instead of the run's, like a good one to roll back to.
+        type: string
+        default: ""
 
 concurrency: server-deploy-${{ github.repository }}-${{ inputs.environment }}
 
@@ -17,6 +21,23 @@ jobs:
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
     steps:
+      - name: Check out
+        if: inputs.sha != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      - name: Check the commit
+        id: commit
+        if: inputs.sha != ''
+        env:
+          GIVEN: ${{ inputs.sha }}
+        run: |
+          case $GIVEN in ''|*[!0-9a-f]*) echo "::error::expected a commit sha, got $GIVEN"; exit 1;; esac
+          sha=$(git rev-parse --verify --quiet "$GIVEN^{commit}") || { echo "::error::$GIVEN isn't a commit"; exit 1; }
+          git merge-base --is-ancestor "$sha" origin/main || { echo "::error::$sha isn't on main"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
       - name: Deploy
         uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
         with:
@@ -26,4 +47,4 @@ jobs:
           port: ${{ secrets.SSH_PORT }}
           # Pulling large images, like CUDA ones, can outlast the 10m default.
           command_timeout: 30m
-          script: ${{ github.sha }}
+          script: ${{ steps.commit.outputs.sha || github.sha }}
