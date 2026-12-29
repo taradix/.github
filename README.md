@@ -106,8 +106,9 @@ are in `docs/`, linked from the organization profile, `profile/README.md`.
   turns, holding `/tmp/deploy.lock`. Needs the `SSH_HOST`, `SSH_USER`,
   `SSH_PRIVATE_KEY` and `SSH_PORT` secrets in the `environment` it's given,
   named after the host and restricted to `main`. Call it
-  after the tests pass; on `workflow_dispatch`, it redeploys the branch head.
-  Roll back with `git revert`.
+  after the tests pass. Roll back with `git revert`; given a `sha` on main, it
+  deploys that commit instead of the run's, so a good commit can go back out
+  while the revert's tests run, without the jobs that follow a deploy.
 
   ```yaml
   server-deploy:
@@ -120,6 +121,27 @@ are in `docs/`, linked from the organization profile, `profile/README.md`.
 
   For several hosts, run it in a matrix with `max-parallel: 1` and
   `environment: ${{ matrix.host }}`.
+
+  To deploy a given commit from the Actions tab or
+  `gh workflow run server-deploy -f sha=<sha>`, call it from the project's
+  `server-deploy.yml` with a `workflow_dispatch` input:
+
+  ```yaml
+  on:
+    workflow_call:
+    workflow_dispatch:
+      inputs:
+        sha:
+          description: Commit on main to deploy, the branch head when empty.
+          type: string
+  jobs:
+    server-deploy:
+      uses: taradix/.github/.github/workflows/server-deploy.yml@<sha> # vN
+      with:
+        environment: mx
+        sha: ${{ inputs.sha }}
+      secrets: inherit
+  ```
 
   To set up the server, follow the
   [new server runbook](docs/runbooks/new-server.md).
