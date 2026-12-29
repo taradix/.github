@@ -33,11 +33,11 @@ as its images. It doesn't restore the data: see step 2.
    - A new alembic migration, in taramail, tarameteo or taramid, which run
      `alembic upgrade head` when `api` starts. The old code doesn't know the
      new revision, so its `api` won't start. Undo each migration the bad
-     commit added:
+     commit added, with `run`, which works even when `api` keeps restarting:
 
      ```sh
      git diff --stat <good sha> <bad sha> -- backend/alembic/versions
-     cd /srv/<project> && sudo -u deploy docker compose exec api alembic downgrade -1
+     cd /srv/<project> && sudo -u deploy docker compose run --rm api alembic downgrade -1
      ```
 
    - A database image's major version, like MariaDB's, which upgrades its
@@ -48,7 +48,8 @@ as its images. It doesn't restore the data: see step 2.
 3. To go back without waiting for the revert's tests, re-run the last good
    commit's deploy, which deploys that run's commit again. In the project's
    `test` run for the good commit, re-run each `server-deploy` job, one per
-   host, in the order they're listed. `--job` takes the `databaseId` that
+   host, in the order of the matrix in the project's `server-deploy.yml`, which
+   `gh run view` doesn't follow. `--job` takes the `databaseId` that
    `gh run view` lists, not the number in the job's URL:
 
    ```sh
