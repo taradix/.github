@@ -57,9 +57,10 @@ as its images. It doesn't restore the data: see step 2.
    gh run watch --repo taradix/<project>
    ```
 
-   `gh run watch` asks which run to follow. The deploy refuses a commit that isn't on main. `cleanup-images` keeps a commit's
-   images for at least 30 days; past that, the deploy fails pulling them, and
-   you wait for the revert.
+   `gh run watch` asks which run to follow. The deploy refuses a commit that
+   isn't on main. `cleanup-images` keeps a commit's images for at least 30
+   days; past that, the deploy fails pulling them, and you wait for the
+   revert.
 
 ## Check
 
