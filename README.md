@@ -170,12 +170,12 @@ are in `docs/`, linked from the organization profile, `profile/README.md`.
 ## Renovate preset
 
 `default.json` is the Renovate config the taradix repositories share:
-`config:recommended`, automerge of squashed pull requests once the checks
-pass, git submodules, lock file maintenance, the `# renovate:` comments on
-`*_VERSION :=` lines of Makefiles (taramatic), and the typescript, eslint,
-python and node groups, with TypeScript held below 7 until typescript-eslint
-supports it. Each repository extends it in `.github/renovate.json`
-and adds only its own rules:
+`config:recommended`, image digests pinned with `docker:pinDigests`, automerge
+of squashed pull requests once the checks pass, git submodules, lock file
+maintenance, the `# renovate:` comments on `*_VERSION :=` lines of Makefiles
+(taramatic), and the typescript, eslint, python and node groups, with
+TypeScript held below 7 until typescript-eslint supports it. Each repository
+extends it in `.github/renovate.json` and adds only its own rules:
 
 ```json
 {
