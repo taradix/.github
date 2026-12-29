@@ -26,11 +26,16 @@ Never paste a secret into an issue, a pull request or a chat.
 2. Make the new value at its source: the provider's console, the service
    that checks it, or `openssl`.
 
-3. Update every copy. A GitHub secret:
+3. Update every copy. A GitHub secret, with `--env` for one in an
+   environment:
 
    ```sh
-   gh secret set <name> --repo taradix/<project>
+   gh secret set <name> --repo taradix/<project> [--env <environment>]
    ```
+
+   Without `--body`, it asks for the value in a terminal, and otherwise reads
+   it from its input: pipe a file or command into it there, since an empty
+   input sets an empty secret.
 
    A host's `.env`, then deploy the project to apply it:
 
@@ -46,16 +51,16 @@ Never paste a secret into an issue, a pull request or a chat.
 
 GitHub secrets:
 
-| Secret | Repository | Other copies | Rotate |
+| Secret | Where | Other copies | Rotate |
 |---|---|---|---|
 | `SSH_HOST`, `SSH_PORT`, `SSH_PRIVATE_KEY`, `SSH_USER` | each project's host environments | the host's `~deploy/.ssh/authorized_keys` | [`scripts/setup-deploy-env`](../../scripts/setup-deploy-env) `<project> <env> <ssh-host> [ssh-port]`, which replaces both |
 | `CODEOWNER_TOKEN` | the organization | | a new token, as in step 7 of [new org](new-org.md), before the old one expires |
 | `PYPI_TOKEN` | taralog, taraqueue | | a new token scoped to the project on PyPI |
-| `FIRMWARE_SIGNING_KEY` | tarameteo | the public key in every station | [firmware signing key](#tarameteos-firmware-signing-key) |
-| `FIRMWARE_TOKEN` | tarameteo | tarameteo's `.env` on bender | the `.env` first, then the secret |
-| `ANDROID_KEYSTORE`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | tarameteo | | [Android keys](#tarameteos-android-keys) |
-| `MAPS_API_KEY` | tarameteo | every installed app | [Android keys](#tarameteos-android-keys) |
-| `PLAY_SERVICE_ACCOUNT_JSON` | tarameteo | | a new key on the service account in Google Cloud |
+| `FIRMWARE_SIGNING_KEY` | tarameteo's `firmware-release` environment | the public key in every station | [firmware signing key](#tarameteos-firmware-signing-key) |
+| `FIRMWARE_TOKEN` | tarameteo's `firmware-release` environment | tarameteo's `.env` on bender | the `.env` first, then the secret |
+| `ANDROID_KEYSTORE`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | tarameteo's `android-release` environment | | [Android keys](#tarameteos-android-keys) |
+| `MAPS_API_KEY` | tarameteo's `android-release` environment | every installed app | [Android keys](#tarameteos-android-keys) |
+| `PLAY_SERVICE_ACCOUNT_JSON` | tarameteo's `android-release` environment | | a new key on the service account in Google Cloud |
 
 Hosts' `.env` files, on bender unless noted:
 
@@ -191,7 +196,7 @@ station that misses that release can only be updated over USB.
    with it:
 
    ```sh
-   gh secret set FIRMWARE_SIGNING_KEY --repo taradix/tarameteo < new.pem
+   gh secret set FIRMWARE_SIGNING_KEY --repo taradix/tarameteo --env firmware-release < new.pem
    ```
 
 ## tarameteo's Android keys
