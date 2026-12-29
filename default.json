@@ -7,7 +7,7 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Update TARAMATIC_VERSION in the Makefile",
+      "description": "Update TARACOMPOSE_VERSION in the Makefile",
       "managerFilePatterns": [
         "/(^|/)Makefile$/"
       ],

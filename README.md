@@ -173,7 +173,7 @@ are in `docs/`, linked from the organization profile, `profile/README.md`.
 `config:recommended`, image digests pinned with `docker:pinDigests`, automerge
 of squashed pull requests once the checks pass, git submodules, lock file
 maintenance, the `# renovate:` comments on `*_VERSION :=` lines of Makefiles
-(taramatic), and the typescript, eslint, python and node groups, with
+(taracompose), and the typescript, eslint, python and node groups, with
 TypeScript held below 7 until typescript-eslint supports it. Each repository
 extends it in `.github/renovate.json` and adds only its own rules:
 
