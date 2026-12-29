@@ -45,22 +45,21 @@ as its images. It doesn't restore the data: see step 2.
      archive before the deploy instead, as in
      [restore drill](restore-drill.md), but into the project.
 
-3. To go back without waiting for the revert's tests, re-run the last good
-   commit's deploy, which deploys that run's commit again. In the project's
-   `test` run for the good commit, re-run each `server-deploy` job, one per
-   host, in the order of the matrix in the project's `server-deploy.yml`, which
-   `gh run view` doesn't follow. `--job` takes the `databaseId` that
-   `gh run view` lists, not the number in the job's URL:
+3. To go back without waiting for the revert's tests, deploy the last good
+   commit with a manual run of the project's `server-deploy`. It deploys every
+   host in the order of its matrix, and nothing else: re-running the good
+   commit's old `test` run would also re-run the jobs that follow a deploy,
+   like tarameteo's firmware release, which stations install even when it's
+   older.
 
    ```sh
-   gh run list --repo taradix/<project> --workflow test --branch main --commit <good sha>
-   gh run view <run id> --repo taradix/<project> --json jobs --jq '.jobs[] | "\(.databaseId) \(.name)"'
-   gh run rerun <run id> --repo taradix/<project> --job <databaseId>
+   gh workflow run server-deploy --repo taradix/<project> -f sha=<good sha>
+   gh run watch --repo taradix/<project>
    ```
 
-   GitHub only re-runs runs from the last 30 days, and `cleanup-images`
-   keeps a commit's images for at least 30 days, so this works for commits up
-   to a month old. Past that, wait for the revert.
+   `gh run watch` asks which run to follow. The deploy refuses a commit that isn't on main. `cleanup-images` keeps a commit's
+   images for at least 30 days; past that, the deploy fails pulling them, and
+   you wait for the revert.
 
 ## Check
 
