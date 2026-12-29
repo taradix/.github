@@ -33,11 +33,13 @@ as its images. It doesn't restore the data: see step 2.
    - A new alembic migration, in taramail, tarameteo or taramid, which run
      `alembic upgrade head` when `api` starts. The old code doesn't know the
      new revision, so its `api` won't start. Undo each migration the bad
-     commit added, with `run`, which works even when `api` keeps restarting:
+     commit added, with `run`, which works even when `api` keeps restarting.
+     `IMAGE_TAG` picks the bad commit's image, as `make deploy` does, since
+     only it has the downgrade:
 
      ```sh
      git diff --stat <good sha> <bad sha> -- backend/alembic/versions
-     cd /srv/<project> && sudo -u deploy docker compose run --rm api alembic downgrade -1
+     cd /srv/<project> && sudo -u deploy sh -c 'IMAGE_TAG=$(git rev-parse HEAD) docker compose run --rm api alembic downgrade -1'
      ```
 
    - A database image's major version, like MariaDB's, which upgrades its
