@@ -42,6 +42,7 @@ jobs:
       # passed, and whose deploy failed on no host, instead of the run's.
       - name: Move forward to main's newest cleared commit
         if: inputs.sha == ''
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           HOST: ${{ inputs.environment }}
@@ -49,13 +50,16 @@ jobs:
           echo "SHA=$GITHUB_SHA" >> "$GITHUB_ENV"
           for commit in $(git rev-list --first-parent "$GITHUB_SHA..origin/main"); do
             # One "<host or other> <conclusion>" line per deploy job.
-            jobs=$(
+            if ! jobs=$(
               gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$commit&event=push" --jq '.workflow_runs[].id' |
               while read -r run; do
                 gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" --jq '.jobs[]' |
                 jq -r --arg host "$HOST" 'select(.name | startswith("server-deploy") and endswith("/ deploy")) | "\(if (.name | contains("(" + $host + ")")) or (.name | contains("(") | not) then "host" else "other" end) \(.conclusion // "pending")"'
               done
-            )
+            ); then
+              echo "::warning::couldn't list the jobs of $commit, so deploying $GITHUB_SHA"
+              break
+            fi
             if echo "$jobs" | grep -qx 'host \(success\|pending\|cancelled\)' && ! echo "$jobs" | grep -q ' failure$'; then
               echo "::notice::deploying $commit, main's newest cleared commit, instead of $GITHUB_SHA"
               echo "SHA=$commit" >> "$GITHUB_ENV"
