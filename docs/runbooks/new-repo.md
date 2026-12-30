@@ -86,7 +86,9 @@ the project's name, like `taramdj`, and the hosts it deploys to.
    `$acme_upstream` map of `nginx/conf.d/default.conf` and the SNI map of
    `nginx/nginx.conf`, and its network in the host's `compose.<host>.yml`.
    Include [taracert](https://github.com/taradix/taracert) for its
-   certificates.
+   certificates, and issue its first one before its first deploy, as in
+   [taracert](https://github.com/taradix/taracert#first-certificate) on a
+   host where taramux already holds port 80.
 
 7. Monitor it:
 
