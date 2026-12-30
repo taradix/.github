@@ -170,6 +170,30 @@ are in `docs/`, linked from the organization profile, `profile/README.md`.
   `GITHUB_TOKEN` can only delete versions of packages that give the
   repository the Admin role, under the package's Manage Actions access.
 
+- `security-scan.yml`: scans with Trivy, for fixable high and critical CVEs,
+  the images of `compose.yml` and of each file matching the `overrides` glob,
+  `compose.*.yml` by default, merged over it. Built images are scanned at the
+  newest commit on main that has promoted images. zizmor scans the workflows.
+  The findings go to the Security tab, without failing the run. Its own Trivy
+  analyses, categories under `security-scan/trivy/`, of images the compose
+  files no longer run are deleted with their alerts, once every scan succeeded
+  and only from the branch's head.
+  Run it weekly, at a different time in each repository, and after `promote`
+  on main:
+
+  ```yaml
+  on:
+    schedule:
+      - cron: "0 7 * * 1"
+    workflow_dispatch:
+  jobs:
+    security-scan:
+      permissions:
+        contents: read
+        security-events: write
+      uses: taradix/.github/.github/workflows/security-scan.yml@<sha> # vN
+  ```
+
 ## Renovate preset
 
 `default.json` is the Renovate config the taradix repositories share:
@@ -197,3 +221,10 @@ one (`v2`). Callers pin the commit of the tag, with the tag in a comment, so
 their deploys only change with a commit of theirs and an old commit
 redeploys with the workflow it had. Renovate (`config:recommended`) updates
 the pin when the tag moves, and proposes the next major tag.
+
+## Development
+
+`make check` lints the workflows with actionlint and shellcheck, the scripts
+with shellcheck, and the tests with ruff, deptry and mypy. `make test` runs
+the workflows' shell steps and `scripts/deploy` against fixtures, which needs
+Docker and jq.

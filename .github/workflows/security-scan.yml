@@ -1,0 +1,183 @@
+name: security-scan
+
+# Scans the images the compose files run with Trivy, and the workflows with
+# zizmor, and uploads the findings to the Security tab without failing on
+# them. The schedule scans this repository's workflows.
+on:
+  workflow_call:
+    inputs:
+      overrides:
+        description: >-
+          Glob of the compose files that override compose.yml, each scanned
+          merged over it, like the per-host compose.<host>.yml.
+        type: string
+        default: compose.*.yml
+  schedule:
+    - cron: "0 7 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      images: ${{ steps.images.outputs.images }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: true
+          fetch-depth: 20
+          persist-credentials: false
+
+      # Built images are scanned at the newest commit whose images were
+      # promoted, since the head can still be building or have failed.
+      # Required variables get a placeholder, as only the images matter.
+      - name: List the images
+        id: images
+        env:
+          OVERRIDES: ${{ inputs.overrides || 'compose.*.yml' }}
+        run: |
+          if [ ! -e compose.yml ]; then
+            echo "images=[]" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          config() {
+            local out var
+            until out=$(docker compose "$@" config --format json 2>config.err); do
+              var=$(sed -n 's/.*required variable \([A-Za-z_][A-Za-z0-9_]*\) is missing.*/\1/p' config.err | head -1)
+              [ -n "$var" ] && [ -z "${!var+x}" ] || { cat config.err >&2; return 1; }
+              export "$var=/placeholder"
+            done
+            echo "$out"
+          }
+          shopt -s nullglob
+          # shellcheck disable=SC2086 # OVERRIDES is a glob.
+          services=$(for f in compose.yml $OVERRIDES; do
+            args=(-f compose.yml)
+            [ "$f" = compose.yml ] || args+=(-f "$f")
+            config "${args[@]}" || exit 1
+          done | jq -sc '[.[].services[] | select(.image) | {image, built: (.build != null)}] | unique')
+          tag=
+          first=$(jq -r '[.[] | select(.built)][0].image // empty' <<<"$services")
+          if [ -n "$first" ]; then
+            for commit in $(git rev-list -n 20 HEAD); do
+              if docker buildx imagetools inspect "${first%:*}:$commit" >/dev/null 2>&1; then
+                tag=$commit
+                break
+              fi
+            done
+            [ -n "$tag" ] || { echo "::error::No ${first%:*} image for the last 20 commits"; exit 1; }
+          fi
+          # shortcut: one version per image name, when hosts run different ones, scan each if that happens.
+          jq -c --arg tag "$tag" '[.[] | (.image | sub("@.*$"; "") | sub(":[^:/]+$"; "")) as $name
+            | {name: $name, ref: (if .built then "\($name):\($tag)" else .image end)}] | unique_by(.name)' \
+            <<<"$services" | sed 's/^/images=/' >> "$GITHUB_OUTPUT"
+
+  trivy:
+    needs: images
+    if: needs.images.outputs.images != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.images.outputs.images) }}
+    steps:
+      - name: Scan the image
+        env:
+          REF: ${{ matrix.image.ref }}
+        run: |
+          docker run --rm -v "$PWD:/out" \
+            aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --format sarif --output /out/trivy.sarif \
+            --ignore-unfixed --severity HIGH,CRITICAL "$REF"
+
+      - name: Upload the findings
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: trivy.sarif
+          category: security-scan/trivy/${{ matrix.image.name }}
+
+  zizmor:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # The token enables the online audits, like known-vulnerable actions.
+      - name: Scan the workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" -e GH_TOKEN \
+            ghcr.io/zizmorcore/zizmor:1.33.1@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516 \
+            --format sarif --no-exit-codes /repo > zizmor.sarif
+
+      - name: Upload the findings
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: zizmor.sarif
+          category: zizmor
+
+  # Deletes this workflow's Trivy analyses of images the compose files no
+  # longer run, along with their alerts. Only once discovery and every scan
+  # succeeded, so a failed scan keeps its alerts, and only from the branch's
+  # head, so an older run can't delete a newer image's analyses.
+  cleanup:
+    needs: [images, trivy]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Delete the analyses of removed images
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          if ! jq -e '.images.result == "success" and (.trivy.result == "success"
+            or (.trivy.result == "skipped" and .images.outputs.images == "[]"))' <<<"$NEEDS" >/dev/null; then
+            echo "::notice::Skipping the cleanup, as discovery or a scan didn't succeed"
+            exit 0
+          fi
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/${GITHUB_REF#refs/}" --jq .object.sha)
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "::notice::Skipping the cleanup, as $GITHUB_REF moved on to $head"
+            exit 0
+          fi
+          analyses="https://api.github.com/repos/$GITHUB_REPOSITORY/code-scanning/analyses/"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/code-scanning/analyses?tool_name=Trivy&ref=$GITHUB_REF&per_page=100" \
+            | jq -r --arg ref "$GITHUB_REF" --argjson needs "$NEEDS" '
+              ($needs.images.outputs.images | fromjson | map("security-scan/trivy/" + .name)) as $keep
+              | add // [] | .[] | (.category | rtrimstr("/")) as $category
+              | select(.ref == $ref and .tool.name == "Trivy" and .deletable
+                and ($category | startswith("security-scan/trivy/")) and ($keep | index($category) | not))
+              | "\(.id) \($category)"' \
+            | while read -r id category; do
+                echo "::notice::Deleting the analyses of $category"
+                url="repos/$GITHUB_REPOSITORY/code-scanning/analyses/$id?confirm_delete=true"
+                while [ -n "$url" ]; do
+                  next=$(gh api -X DELETE "$url" --jq '.confirm_delete_url // empty')
+                  case $next in
+                    "") url= ;;
+                    "$analyses"*) url=${next#https://api.github.com/} ;;
+                    *) echo "::error::Unexpected confirmation $next"; exit 1 ;;
+                  esac
+                done
+              done

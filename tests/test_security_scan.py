@@ -1,0 +1,174 @@
+"""Run the discovery and cleanup steps of security-scan.yml in Actions' shell."""
+
+import json
+import os
+
+import pytest
+
+from steps import find, install, run_step, step
+
+DISCOVER = step("security-scan.yml", "images", "List the images")
+CLEANUP = step("security-scan.yml", "cleanup", "Delete the analyses of removed images")
+UPLOAD_CATEGORY = find("security-scan.yml", "trivy", "Upload the findings")["with"]["category"]
+
+VALID = 'services: {web: {image: "nginx:1.29"}}'
+OVERRIDE = 'services: {db: {image: "postgres:18"}}'
+INVALID = 'services: {web: {image: "nginx:1.29"}, ['
+
+API = "https://api.github.com/repos/taradix/x/code-scanning/analyses"
+FIRST_DELETE = "repos/taradix/x/code-scanning/analyses/2?confirm_delete=true"
+NGINX = [{"name": "nginx", "ref": "nginx:1.29"}]
+
+# Answers from $FAKE/state.json, logs the deleted paths to $FAKE/deleted,
+# and applies --jq like gh does.
+FAKE_GH = """import json, os, subprocess, sys
+from pathlib import Path
+
+fake = Path(os.environ["FAKE"])
+state = json.loads((fake / "state.json").read_text())
+args = sys.argv[1:]
+jq = args[args.index("--jq") + 1] if "--jq" in args else "."
+path = next(arg for arg in args if arg.startswith("repos/"))
+if "DELETE" in args:
+    with open(fake / "deleted", "a") as deleted:
+        deleted.write(path + "\\n")
+    response = {"confirm_delete_url": state["confirm"].get(path)}
+elif "/git/ref/" in path:
+    response = {"object": {"sha": state["head"]}}
+else:
+    response = [state["analyses"]]
+subprocess.run(["jq", "-r", jq], input=json.dumps(response), text=True, check=True)
+"""
+
+
+def discover(directory, files):
+    """Run discovery over the files, and return its status and images outputs."""
+    for name, content in files.items():
+        (directory / name).write_text(content)
+    output = directory / "output"
+    output.touch()
+    result = run_step(DISCOVER, directory, GITHUB_OUTPUT=str(output), OVERRIDES="compose.*.yml")
+    images = [
+        json.loads(line.removeprefix("images="))
+        for line in output.read_text().splitlines()
+        if line.startswith("images=")
+    ]
+    return result.returncode, images
+
+
+def analysis(number, category, ref="refs/heads/main", tool="Trivy", deletable=True):
+    return {"id": number, "category": category, "ref": ref, "tool": {"name": tool}, "deletable": deletable}
+
+
+ANALYSES = [
+    analysis(1, "security-scan/trivy/nginx"),
+    analysis(2, "security-scan/trivy/redis/"),
+    analysis(3, "trivy-redis"),
+    analysis(4, "security-scan/trivy/redis", ref="refs/heads/other"),
+    analysis(5, "security-scan/trivy/redis", tool="CodeQL"),
+    analysis(6, "security-scan/trivy/old", deletable=False),
+]
+
+
+def needs(images, discovery="success", trivy="success"):
+    return {
+        "images": {"result": discovery, "outputs": {"images": json.dumps(images)}},
+        "trivy": {"result": trivy},
+    }
+
+
+@pytest.fixture
+def fake(tmp_path):
+    install(tmp_path, "gh", FAKE_GH)
+    return tmp_path
+
+
+def cleanup(fake, needs, head="sha", confirm=None, analyses=ANALYSES):
+    """Run the cleanup, and return its status and the deleted analysis ids."""
+    state = {"head": head, "analyses": analyses, "confirm": confirm or {}}
+    (fake / "state.json").write_text(json.dumps(state))
+    deleted = fake / "deleted"
+    deleted.write_text("")
+    result = run_step(
+        CLEANUP,
+        fake,
+        PATH=f"{fake / 'bin'}:{os.environ['PATH']}",
+        FAKE=str(fake),
+        GITHUB_REPOSITORY="taradix/x",
+        GITHUB_REF="refs/heads/main",
+        GITHUB_SHA="sha",
+        NEEDS=json.dumps(needs),
+    )
+    ids = [int(line.split("?")[0].rsplit("/", 1)[1]) for line in deleted.read_text().splitlines()]
+    return result.returncode, ids
+
+
+def test_no_compose_file_finds_no_image(tmp_path):
+    assert discover(tmp_path, {}) == (0, [[]])
+
+
+def test_overrides_add_their_images(tmp_path):
+    status, [images] = discover(tmp_path, {"compose.yml": VALID, "compose.host.yml": OVERRIDE})
+    assert status == 0
+    assert [image["ref"] for image in images] == ["nginx:1.29", "postgres:18"]
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        pytest.param({"compose.yml": INVALID}, id="compose.yml"),
+        pytest.param({"compose.yml": VALID, "compose.a.yml": OVERRIDE, "compose.b.yml": INVALID}, id="override"),
+    ],
+)
+def test_invalid_compose_file_fails_without_images(tmp_path, files):
+    status, images = discover(tmp_path, files)
+    assert status != 0
+    assert images == []
+
+
+def test_deletes_only_its_obsolete_analyses_on_the_ref(fake):
+    assert cleanup(fake, needs(NGINX)) == (0, [2])
+
+
+UPLOADED = [analysis(1, UPLOAD_CATEGORY.replace("${{ matrix.image.name }}", "nginx"))]
+
+
+def test_keeps_the_analysis_the_scan_uploads(fake):
+    assert cleanup(fake, needs(NGINX), analyses=UPLOADED) == (0, [])
+
+
+def test_deletes_the_analysis_the_scan_uploaded_once_its_image_is_gone(fake):
+    assert cleanup(fake, needs([], trivy="skipped"), analyses=UPLOADED) == (0, [1])
+
+
+def test_follows_the_confirmations(fake):
+    confirm = {FIRST_DELETE: f"{API}/20?confirm_delete=true"}
+    assert cleanup(fake, needs(NGINX), confirm=confirm) == (0, [2, 20])
+
+
+def test_deletes_all_its_analyses_once_no_image_is_left(fake):
+    assert cleanup(fake, needs([], trivy="skipped")) == (0, [1, 2])
+
+
+@pytest.mark.parametrize(
+    "discovery, trivy",
+    [
+        pytest.param("failure", "skipped", id="discovery failure"),
+        pytest.param("success", "failure", id="scan or upload failure"),
+        pytest.param("success", "cancelled", id="cancellation"),
+        pytest.param("success", "skipped", id="skipped scans of images"),
+    ],
+)
+def test_keeps_the_analyses_unless_every_scan_succeeded(fake, discovery, trivy):
+    assert cleanup(fake, needs(NGINX, discovery, trivy)) == (0, [])
+
+
+def test_keeps_the_analyses_once_the_branch_moved_on(fake):
+    assert cleanup(fake, needs(NGINX), head="newer") == (0, [])
+
+
+def test_fails_on_a_confirmation_outside_the_analyses(fake):
+    confirm = {FIRST_DELETE: "https://example.com/repos/taradix/x/code-scanning/analyses/20"}
+    status, ids = cleanup(fake, needs(NGINX), confirm=confirm)
+    assert status != 0
+    assert ids == [2]

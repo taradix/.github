@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  actionlint:
+  check:
     runs-on: ubuntu-latest
     steps:
       - name: Check out
@@ -17,12 +17,26 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Lint workflows
-        uses: docker://rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+      - name: Set up the environment
+        uses: ./actions/setup-uv-env
         with:
-          args: -color
+          extras: check
 
-      - name: Check shell scripts
-        uses: docker://koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149
+      - name: Run check target
+        run: make check
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          args: scripts/deploy scripts/setup-deploy-env
+          persist-credentials: false
+
+      - name: Set up the environment
+        uses: ./actions/setup-uv-env
+        with:
+          extras: test
+
+      - name: Run test target
+        run: make test
