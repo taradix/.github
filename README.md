@@ -106,8 +106,11 @@ are in `docs/`, linked from the organization profile, `profile/README.md`.
   turns, holding `/tmp/deploy.lock`. Needs the `SSH_HOST`, `SSH_USER`,
   `SSH_PRIVATE_KEY` and `SSH_PORT` secrets in the `environment` it's given,
   named after the host and restricted to `main`. Call it
-  after the tests pass. Roll back with `git revert`; given a `sha` on main, it
-  deploys that commit instead of the run's, so a good commit can go back out
+  after the tests pass. Runs on main can end in any order, so instead of the
+  run's commit it deploys main's newest commit whose deploy job to that host
+  exists, once the jobs it needs passed, and failed on no host. A burst of
+  merges then ends on main's head. Roll back with `git revert`; given a `sha`
+  on main, it deploys exactly that commit, so a good commit can go back out
   while the revert's tests run, without the jobs that follow a deploy.
 
   ```yaml
