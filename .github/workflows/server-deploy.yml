@@ -77,4 +77,5 @@ jobs:
           port: ${{ secrets.SSH_PORT }}
           # Pulling large images, like CUDA ones, can outlast the 10m default.
           command_timeout: 30m
+          # SHA is a commit from git, checked hexadecimal and on main when given.
           script: ${{ env.SHA }} # zizmor: ignore[template-injection]

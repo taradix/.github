@@ -6,6 +6,7 @@ on:
 
 jobs:
   auto-approve:
+    if: github.event.pull_request.user.login == 'renovate[bot]' && github.actor == 'renovate[bot]' # zizmor: ignore[bot-conditions]
     permissions:
       pull-requests: write
     uses: ./.github/workflows/renovate-approve.yml
