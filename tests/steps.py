@@ -16,11 +16,19 @@ SHELLS = {
 }
 
 
+def load(workflow):
+    return yaml.safe_load((ROOT / ".github" / "workflows" / workflow).read_text())
+
+
+def find(workflow, job, name):
+    """Return the named step."""
+    return next(step for step in load(workflow)["jobs"][job]["steps"] if step.get("name") == name)
+
+
 def step(workflow, job, name):
     """Return the script and shell of the named step."""
-    data = yaml.safe_load((ROOT / ".github" / "workflows" / workflow).read_text())
-    default = data.get("defaults", {}).get("run", {}).get("shell")
-    found = next(step for step in data["jobs"][job]["steps"] if step.get("name") == name)
+    default = load(workflow).get("defaults", {}).get("run", {}).get("shell")
+    found = find(workflow, job, name)
     return found["run"], found.get("shell", default)
 
 

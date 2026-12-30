@@ -5,10 +5,11 @@ import os
 
 import pytest
 
-from steps import install, run_step, step
+from steps import find, install, run_step, step
 
 DISCOVER = step("security-scan.yml", "images", "List the images")
 CLEANUP = step("security-scan.yml", "cleanup", "Delete the analyses of removed images")
+UPLOAD_CATEGORY = find("security-scan.yml", "trivy", "Upload the findings")["with"]["category"]
 
 VALID = 'services: {web: {image: "nginx:1.29"}}'
 OVERRIDE = 'services: {db: {image: "postgres:18"}}'
@@ -82,9 +83,9 @@ def fake(tmp_path):
     return tmp_path
 
 
-def cleanup(fake, needs, head="sha", confirm={}):
+def cleanup(fake, needs, head="sha", confirm={}, analyses=ANALYSES):
     """Run the cleanup, and return its status and the deleted analysis ids."""
-    state = {"head": head, "analyses": ANALYSES, "confirm": confirm}
+    state = {"head": head, "analyses": analyses, "confirm": confirm}
     (fake / "state.json").write_text(json.dumps(state))
     deleted = fake / "deleted"
     deleted.write_text("")
@@ -127,6 +128,17 @@ def test_invalid_compose_file_fails_without_images(tmp_path, files):
 
 def test_deletes_only_its_obsolete_analyses_on_the_ref(fake):
     assert cleanup(fake, needs(NGINX)) == (0, [2])
+
+
+UPLOADED = [analysis(1, UPLOAD_CATEGORY.replace("${{ matrix.image.name }}", "nginx"))]
+
+
+def test_keeps_the_analysis_the_scan_uploads(fake):
+    assert cleanup(fake, needs(NGINX), analyses=UPLOADED) == (0, [])
+
+
+def test_deletes_the_analysis_the_scan_uploaded_once_its_image_is_gone(fake):
+    assert cleanup(fake, needs([], trivy="skipped"), analyses=UPLOADED) == (0, [1])
 
 
 def test_follows_the_confirmations(fake):

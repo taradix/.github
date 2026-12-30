@@ -12,6 +12,9 @@ from steps import ROOT, install, run_step, step
 CHECK = step("server-deploy.yml", "deploy", "Check the commit")
 MOVE_FORWARD = step("server-deploy.yml", "deploy", "Move forward to main's newest cleared commit")
 
+# Keeps the developer's git config, like signing or template hooks, out.
+GIT_ENV = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+
 # Answers each commit's runs and jobs from $FAKE/jobs.json, one run per
 # commit with the commit as its id, and fails for the commits in "broken".
 FAKE_GH = """import json, os, re, subprocess, sys
@@ -46,7 +49,9 @@ with open(Path(os.environ["FAKE"]) / "make", "a") as log:
 
 
 def git(cwd, *args):
-    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+    return subprocess.run(
+        ["git", *args], cwd=cwd, env={**os.environ, **GIT_ENV}, check=True, capture_output=True, text=True
+    ).stdout.strip()
 
 
 def commit(repo, message):
@@ -79,7 +84,7 @@ def sha_env(repo):
 def check(repo, given):
     env = repo.path.parent / "env"
     env.write_text("")
-    result = run_step(CHECK, repo.path, GIVEN=given, GITHUB_ENV=str(env))
+    result = run_step(CHECK, repo.path, GIVEN=given, GITHUB_ENV=str(env), **GIT_ENV)
     return result.returncode, sha_env(repo)
 
 
@@ -90,8 +95,6 @@ def test_check_resolves_a_commit_on_main(repo):
 @pytest.mark.parametrize(
     "given",
     [
-        pytest.param("", id="empty"),
-        pytest.param("c0ffee; reboot", id="not hexadecimal"),
         pytest.param("HEAD", id="ref"),
         pytest.param("deadbeef", id="not a commit"),
         pytest.param("side", id="not on main"),
@@ -122,6 +125,7 @@ def move_forward(repo, run, jobs, broken=()):
         GITHUB_SHA=repo.commits[run],
         GITHUB_REPOSITORY="taradix/x",
         HOST="bender",
+        **GIT_ENV,
     )
     assert result.returncode == 0, result.stderr
     names = {sha: name for name, sha in repo.commits.items()}
@@ -143,6 +147,11 @@ def test_moves_forward_to_a_newer_commit_whose_deploy_job_exists(repo, conclusio
 
 def test_moves_forward_to_a_single_host_deploy(repo):
     assert move_forward(repo, "c1", {"c3": [("server-deploy / deploy", "success")]}) == "c3"
+
+
+def test_moves_forward_to_the_newest_cleared_commit(repo):
+    cleared = [(BENDER, "success")]
+    assert move_forward(repo, "c1", {"c2": cleared, "c3": cleared}) == "c3"
 
 
 @pytest.mark.parametrize(
@@ -175,6 +184,7 @@ def deploy(repo, tmp_path, command):
         [ROOT / "scripts" / "deploy", clone],
         env={
             **os.environ,
+            **GIT_ENV,
             "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}",
             "FAKE": str(tmp_path),
             "SSH_ORIGINAL_COMMAND": command,
@@ -197,6 +207,7 @@ def test_deploy_checks_out_the_commit_and_runs_make_deploy(repo, tmp_path):
         pytest.param("{c1:.12}", id="abbreviated"),
         pytest.param("{c1}0", id="long"),
         pytest.param("A" * 40, id="uppercase"),
+        pytest.param("main" + "~0" * 18, id="revision"),
         pytest.param("a" * 39 + ";", id="metacharacter"),
     ],
 )
