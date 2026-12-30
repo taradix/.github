@@ -9,6 +9,7 @@ from steps import find, install, run_step, step
 
 DISCOVER = step("security-scan.yml", "images", "List the images")
 CLEANUP = step("security-scan.yml", "cleanup", "Delete the analyses of removed images")
+SCAN = step("security-scan.yml", "trivy", "Scan the image")
 UPLOAD_CATEGORY = find("security-scan.yml", "trivy", "Upload the findings")["with"]["category"]
 
 VALID = 'services: {web: {image: "nginx:1.29"}}'
@@ -38,6 +39,18 @@ elif "/git/ref/" in path:
 else:
     response = [state["analyses"]]
 subprocess.run(["jq", "-r", jq], input=json.dumps(response), text=True, check=True)
+"""
+
+# Answers imagetools inspect with $FAKE/index.json, and logs the arguments of
+# docker run to $FAKE/run.
+FAKE_DOCKER = """import os, sys
+from pathlib import Path
+
+fake = Path(os.environ["FAKE"])
+if sys.argv[1:3] == ["buildx", "imagetools"]:
+    print((fake / "index.json").read_text())
+elif sys.argv[1] == "run":
+    (fake / "run").write_text("\\n".join(sys.argv[2:]))
 """
 
 
@@ -172,3 +185,24 @@ def test_fails_on_a_confirmation_outside_the_analyses(fake):
     status, ids = cleanup(fake, needs(NGINX), confirm=confirm)
     assert status != 0
     assert ids == [2]
+
+
+def platform(manifest):
+    return {"platform": {"os": manifest.split("/")[0], "architecture": manifest.split("/")[1]}}
+
+
+@pytest.mark.parametrize(
+    "index, expected",
+    [
+        pytest.param({"manifests": [platform("linux/arm64"), platform("unknown/unknown")]}, ["--platform", "linux/arm64"], id="arm64 only"),
+        pytest.param({"manifests": [platform("linux/arm64"), platform("linux/amd64")]}, [], id="amd64 too"),
+        pytest.param({"layers": []}, [], id="single manifest"),
+    ],
+)
+def test_scans_a_platform_the_image_has(tmp_path, index, expected):
+    install(tmp_path, "docker", FAKE_DOCKER)
+    (tmp_path / "index.json").write_text(json.dumps(index))
+    result = run_step(SCAN, tmp_path, PATH=f"{tmp_path / 'bin'}:{os.environ['PATH']}", FAKE=str(tmp_path), REF="ghcr.io/taradix/x:sha")
+    assert result.returncode == 0, result.stderr
+    args = (tmp_path / "run").read_text().splitlines()
+    assert args[args.index("HIGH,CRITICAL") + 1 : -1] == expected
