@@ -9,4 +9,5 @@ jobs:
     permissions:
       pull-requests: write
     uses: ./.github/workflows/renovate-approve.yml
-    secrets: inherit
+    secrets:
+      CODEOWNER_TOKEN: ${{ secrets.CODEOWNER_TOKEN }}

@@ -39,10 +39,12 @@ runs:
     - name: Install dependencies
       shell: bash
       working-directory: ${{ inputs.working-directory }}
+      env:
+        EXTRAS_INPUT: ${{ inputs.extras }}
       run: |
         EXTRA_ARGS=()
-        if [ -n "${{ inputs.extras }}" ]; then
-          IFS=',' read -ra EXTRAS <<< "${{ inputs.extras }}"
+        if [ -n "$EXTRAS_INPUT" ]; then
+          IFS=',' read -ra EXTRAS <<< "$EXTRAS_INPUT"
           for e in "${EXTRAS[@]}"; do
             e="$(echo "$e" | xargs)" # trim
             [ -n "$e" ] && EXTRA_ARGS+=(--extra "$e")
