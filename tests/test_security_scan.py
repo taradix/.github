@@ -56,8 +56,8 @@ def discover(directory, files):
     return result.returncode, images
 
 
-def analysis(id, category, ref="refs/heads/main", tool="Trivy", deletable=True):
-    return {"id": id, "category": category, "ref": ref, "tool": {"name": tool}, "deletable": deletable}
+def analysis(number, category, ref="refs/heads/main", tool="Trivy", deletable=True):
+    return {"id": number, "category": category, "ref": ref, "tool": {"name": tool}, "deletable": deletable}
 
 
 ANALYSES = [
@@ -83,9 +83,9 @@ def fake(tmp_path):
     return tmp_path
 
 
-def cleanup(fake, needs, head="sha", confirm={}, analyses=ANALYSES):
+def cleanup(fake, needs, head="sha", confirm=None, analyses=ANALYSES):
     """Run the cleanup, and return its status and the deleted analysis ids."""
-    state = {"head": head, "analyses": analyses, "confirm": confirm}
+    state = {"head": head, "analyses": analyses, "confirm": confirm or {}}
     (fake / "state.json").write_text(json.dumps(state))
     deleted = fake / "deleted"
     deleted.write_text("")

@@ -60,7 +60,7 @@ jobs:
               echo "::warning::couldn't list the jobs of $commit, so deploying $GITHUB_SHA"
               break
             fi
-            if echo "$jobs" | grep -qx 'host \(success\|pending\|cancelled\)' && ! echo "$jobs" | grep -q ' failure$'; then
+            if grep -qx 'host \(success\|pending\|cancelled\)' <<<"$jobs" && ! grep -q ' failure$' <<<"$jobs"; then
               echo "::notice::deploying $commit, main's newest cleared commit, instead of $GITHUB_SHA"
               echo "SHA=$commit" >> "$GITHUB_ENV"
               break

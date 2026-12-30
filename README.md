@@ -221,3 +221,10 @@ one (`v2`). Callers pin the commit of the tag, with the tag in a comment, so
 their deploys only change with a commit of theirs and an old commit
 redeploys with the workflow it had. Renovate (`config:recommended`) updates
 the pin when the tag moves, and proposes the next major tag.
+
+## Development
+
+`make check` lints the workflows with actionlint and shellcheck, the scripts
+with shellcheck, and the tests with ruff, deptry and mypy. `make test` runs
+the workflows' shell steps and `scripts/deploy` against fixtures, which needs
+Docker and jq.
