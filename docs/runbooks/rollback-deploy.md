@@ -49,9 +49,10 @@ as its images. It doesn't restore the data: see step 2.
 
 3. To go back without waiting for the revert's tests, deploy the last good
    commit with a manual run of the project's `server-deploy`. It deploys every
-   host in the order of its matrix, and nothing else: re-running the good
-   commit's old `test` run would also re-run the jobs that follow a deploy,
-   like tarameteo's firmware release, which stations install even when it's
+   host in the order of its matrix, and nothing else. Re-running the good
+   commit's old `test` run wouldn't work: its deploy moves forward to main's
+   newest commit, and it re-runs the jobs that follow a deploy, like
+   tarameteo's firmware release, which stations install even when it's
    older.
 
    ```sh
