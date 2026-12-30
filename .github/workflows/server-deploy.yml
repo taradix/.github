@@ -25,6 +25,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Check the commit
         if: inputs.sha != ''
@@ -76,4 +77,5 @@ jobs:
           port: ${{ secrets.SSH_PORT }}
           # Pulling large images, like CUDA ones, can outlast the 10m default.
           command_timeout: 30m
-          script: ${{ env.SHA }}
+          # SHA is a commit from git, checked hexadecimal and on main when given.
+          script: ${{ env.SHA }} # zizmor: ignore[template-injection]
