@@ -2,17 +2,13 @@
 
 import json
 import os
-import subprocess
-import sys
-from pathlib import Path
 
 import pytest
-import yaml
 
-WORKFLOW = Path(__file__).parents[1] / ".github" / "workflows" / "security-scan.yml"
-JOBS = yaml.safe_load(WORKFLOW.read_text())["jobs"]
-DISCOVER = next(step["run"] for step in JOBS["images"]["steps"] if step.get("id") == "images")
-CLEANUP = JOBS["cleanup"]["steps"][0]["run"]
+from steps import install, run_step, step
+
+DISCOVER = step("security-scan.yml", "images", "List the images")
+CLEANUP = step("security-scan.yml", "cleanup", "Delete the analyses of removed images")
 
 VALID = 'services: {web: {image: "nginx:1.29"}}'
 OVERRIDE = 'services: {db: {image: "postgres:18"}}'
@@ -24,8 +20,7 @@ NGINX = [{"name": "nginx", "ref": "nginx:1.29"}]
 
 # Answers from $FAKE/state.json, logs the deleted paths to $FAKE/deleted,
 # and applies --jq like gh does.
-FAKE_GH = f"""#!{sys.executable}
-import json, os, subprocess, sys
+FAKE_GH = """import json, os, subprocess, sys
 from pathlib import Path
 
 fake = Path(os.environ["FAKE"])
@@ -36,23 +31,13 @@ path = next(arg for arg in args if arg.startswith("repos/"))
 if "DELETE" in args:
     with open(fake / "deleted", "a") as deleted:
         deleted.write(path + "\\n")
-    response = {{"confirm_delete_url": state["confirm"].get(path)}}
+    response = {"confirm_delete_url": state["confirm"].get(path)}
 elif "/git/ref/" in path:
-    response = {{"object": {{"sha": state["head"]}}}}
+    response = {"object": {"sha": state["head"]}}
 else:
     response = [state["analyses"]]
 subprocess.run(["jq", "-r", jq], input=json.dumps(response), text=True, check=True)
 """
-
-
-def run_step(script, cwd, **env):
-    return subprocess.run(
-        ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", script],
-        cwd=cwd,
-        env={**os.environ, **env},
-        capture_output=True,
-        text=True,
-    )
 
 
 def discover(directory, files):
@@ -93,10 +78,7 @@ def needs(images, discovery="success", trivy="success"):
 
 @pytest.fixture
 def fake(tmp_path):
-    gh = tmp_path / "bin" / "gh"
-    gh.parent.mkdir()
-    gh.write_text(FAKE_GH)
-    gh.chmod(0o755)
+    install(tmp_path, "gh", FAKE_GH)
     return tmp_path
 
 
