@@ -18,6 +18,10 @@ on:
 
 permissions: {}
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   images:
     runs-on: ubuntu-latest
@@ -25,7 +29,6 @@ jobs:
       contents: read
     outputs:
       images: ${{ steps.images.outputs.images }}
-      started: ${{ steps.images.outputs.started }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -42,7 +45,6 @@ jobs:
         env:
           OVERRIDES: ${{ inputs.overrides || 'compose.*.yml' }}
         run: |
-          echo "started=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
           if [ ! -e compose.yml ]; then
             echo "images=[]" >> "$GITHUB_OUTPUT"
             exit 0
@@ -104,7 +106,7 @@ jobs:
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: trivy.sarif
-          category: trivy-${{ matrix.image.name }}
+          category: security-scan/trivy/${{ matrix.image.name }}
 
   zizmor:
     runs-on: ubuntu-latest
@@ -132,27 +134,50 @@ jobs:
           sarif_file: zizmor.sarif
           category: zizmor
 
-  # Deletes the Trivy analyses of images the compose files no longer run,
-  # whose newest analysis predates this run, along with their alerts. Only
-  # once every image's upload succeeded, so a failed scan keeps its alerts.
+  # Deletes this workflow's Trivy analyses of images the compose files no
+  # longer run, along with their alerts. Only once discovery and every scan
+  # succeeded, so a failed scan keeps its alerts, and only from the branch's
+  # head, so an older run can't delete a newer image's analyses.
   cleanup:
     needs: [images, trivy]
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       security-events: write
     steps:
       - name: Delete the analyses of removed images
         env:
           GH_TOKEN: ${{ github.token }}
-          STARTED: ${{ needs.images.outputs.started }}
+          NEEDS: ${{ toJSON(needs) }}
         run: |
+          if ! jq -e '.images.result == "success" and (.trivy.result == "success"
+            or (.trivy.result == "skipped" and .images.outputs.images == "[]"))' <<<"$NEEDS" >/dev/null; then
+            echo "::notice::Skipping the cleanup, as discovery or a scan didn't succeed"
+            exit 0
+          fi
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/${GITHUB_REF#refs/}" --jq .object.sha)
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "::notice::Skipping the cleanup, as $GITHUB_REF moved on to $head"
+            exit 0
+          fi
+          analyses="https://api.github.com/repos/$GITHUB_REPOSITORY/code-scanning/analyses/"
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/code-scanning/analyses?tool_name=Trivy&ref=$GITHUB_REF&per_page=100" \
-            | jq -r --arg started "$STARTED" 'add | group_by(.category) | .[]
-              | select(max_by(.created_at).created_at < $started) | .[] | select(.deletable) | "\(.id) \(.category)"' \
+            | jq -r --arg ref "$GITHUB_REF" --argjson needs "$NEEDS" '
+              ($needs.images.outputs.images | fromjson | map("security-scan/trivy/" + .name)) as $keep
+              | add // [] | .[] | (.category | rtrimstr("/")) as $category
+              | select(.ref == $ref and .tool.name == "Trivy" and .deletable
+                and ($category | startswith("security-scan/trivy/")) and ($keep | index($category) | not))
+              | "\(.id) \($category)"' \
             | while read -r id category; do
                 echo "::notice::Deleting the analyses of $category"
                 url="repos/$GITHUB_REPOSITORY/code-scanning/analyses/$id?confirm_delete=true"
                 while [ -n "$url" ]; do
-                  url=$(gh api -X DELETE "$url" --jq '.confirm_delete_url // empty' | sed 's#^https://api.github.com/##')
+                  next=$(gh api -X DELETE "$url" --jq '.confirm_delete_url // empty')
+                  case $next in
+                    "") url= ;;
+                    "$analyses"*) url=${next#https://api.github.com/} ;;
+                    *) echo "::error::Unexpected confirmation $next"; exit 1 ;;
+                  esac
                 done
               done

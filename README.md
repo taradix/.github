@@ -174,8 +174,10 @@ are in `docs/`, linked from the organization profile, `profile/README.md`.
   the images of `compose.yml` and of each file matching the `overrides` glob,
   `compose.*.yml` by default, merged over it. Built images are scanned at the
   newest commit on main that has promoted images. zizmor scans the workflows.
-  The findings go to the Security tab, without failing the run. The analyses
-  of images the compose files no longer run are deleted, with their alerts.
+  The findings go to the Security tab, without failing the run. Its own Trivy
+  analyses, categories under `security-scan/trivy/`, of images the compose
+  files no longer run are deleted with their alerts, once every scan succeeded
+  and only from the branch's head.
   Run it weekly, at a different time in each repository, and after `promote`
   on main:
 
