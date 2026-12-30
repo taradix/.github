@@ -1,10 +1,23 @@
 name: security-scan
 
-# Scans the images of the compose services with a build section with Trivy, and the workflows with zizmor, and uploads the findings to the
-# Security tab without failing on them. The schedule scans this repository's
-# workflows.
+# Scans the images the compose files run with Trivy, and the workflows with
+# zizmor, and uploads the findings to the Security tab without failing on
+# them. Telegram gets the new findings, and failed scans. The schedule scans
+# this repository's workflows.
 on:
   workflow_call:
+    inputs:
+      overrides:
+        description: >-
+          Glob of the compose files that override compose.yml, each scanned
+          merged over it, like the per-host compose.<host>.yml.
+        type: string
+        default: compose.*.yml
+    secrets:
+      TELEGRAM_BOT_TOKEN:
+        required: false
+      TELEGRAM_SECURITY_CHAT_ID:
+        required: false
   schedule:
     - cron: "0 7 * * 1"
   workflow_dispatch:
@@ -18,7 +31,7 @@ jobs:
       contents: read
     outputs:
       images: ${{ steps.images.outputs.images }}
-      tag: ${{ steps.images.outputs.tag }}
+      started: ${{ steps.images.outputs.started }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -27,24 +40,50 @@ jobs:
           fetch-depth: 20
           persist-credentials: false
 
-      # The newest commit whose images were promoted, since the head can still
-      # be building or have failed.
+      # Built images are scanned at the newest commit whose images were
+      # promoted, since the head can still be building or have failed.
+      # Required variables get a placeholder, as only the images matter.
       - name: List the images
         id: images
+        env:
+          OVERRIDES: ${{ inputs.overrides || 'compose.*.yml' }}
         run: |
-          images='[]'
-          [ ! -e compose.yml ] || images=$(docker compose config --format json | jq -c '[.services[] | select(.build) | .image | sub(":[^:/]+$"; "")] | unique')
-          echo "images=$images" >> "$GITHUB_OUTPUT"
-          first=$(jq -r '.[0] // empty' <<<"$images")
-          [ -n "$first" ] || exit 0
-          for commit in $(git rev-list -n 20 HEAD); do
-            if docker buildx imagetools inspect "$first:$commit" >/dev/null 2>&1; then
-              echo "tag=$commit" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-          done
-          echo "::error::No $first image for the last 20 commits"
-          exit 1
+          echo "started=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+          if [ ! -e compose.yml ]; then
+            echo "images=[]" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          config() {
+            local out var
+            until out=$(docker compose "$@" config --format json 2>config.err); do
+              var=$(sed -n 's/.*required variable \([A-Za-z_][A-Za-z0-9_]*\) is missing.*/\1/p' config.err | head -1)
+              [ -n "$var" ] && [ -z "${!var+x}" ] || { cat config.err >&2; return 1; }
+              export "$var=/placeholder"
+            done
+            echo "$out"
+          }
+          shopt -s nullglob
+          # shellcheck disable=SC2086 # OVERRIDES is a glob.
+          services=$(for f in compose.yml $OVERRIDES; do
+            args=(-f compose.yml)
+            [ "$f" = compose.yml ] || args+=(-f "$f")
+            config "${args[@]}" || exit 1
+          done | jq -sc '[.[].services[] | select(.image) | {image, built: (.build != null)}] | unique')
+          tag=
+          first=$(jq -r '[.[] | select(.built)][0].image // empty' <<<"$services")
+          if [ -n "$first" ]; then
+            for commit in $(git rev-list -n 20 HEAD); do
+              if docker buildx imagetools inspect "${first%:*}:$commit" >/dev/null 2>&1; then
+                tag=$commit
+                break
+              fi
+            done
+            [ -n "$tag" ] || { echo "::error::No ${first%:*} image for the last 20 commits"; exit 1; }
+          fi
+          # shortcut: one version per image name, when hosts run different ones, scan each if that happens.
+          jq -c --arg tag "$tag" '[.[] | (.image | sub("@.*$"; "") | sub(":[^:/]+$"; "")) as $name
+            | {name: $name, ref: (if .built then "\($name):\($tag)" else .image end)}] | unique_by(.name)' \
+            <<<"$services" | sed 's/^/images=/' >> "$GITHUB_OUTPUT"
 
   trivy:
     needs: images
@@ -60,19 +99,18 @@ jobs:
     steps:
       - name: Scan the image
         env:
-          IMAGE: ${{ matrix.image }}
-          TAG: ${{ needs.images.outputs.tag }}
+          REF: ${{ matrix.image.ref }}
         run: |
           docker run --rm -v "$PWD:/out" \
             aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
             image --format sarif --output /out/trivy.sarif \
-            --ignore-unfixed --severity HIGH,CRITICAL "$IMAGE:$TAG"
+            --ignore-unfixed --severity HIGH,CRITICAL "$REF"
 
       - name: Upload the findings
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: trivy.sarif
-          category: trivy-${{ matrix.image }}
+          category: trivy-${{ matrix.image.name }}
 
   zizmor:
     runs-on: ubuntu-latest
@@ -99,3 +137,36 @@ jobs:
         with:
           sarif_file: zizmor.sarif
           category: zizmor
+
+  # New findings are the open alerts created since the scan started, since
+  # upload-sarif waits for them to be processed.
+  notify:
+    needs: [images, trivy, zizmor]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: read
+    steps:
+      - name: Notify Telegram
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_SECURITY_CHAT_ID: ${{ secrets.TELEGRAM_SECURITY_CHAT_ID }}
+          FAILED: ${{ contains(needs.*.result, 'failure') }}
+          STARTED: ${{ needs.images.outputs.started }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_SECURITY_CHAT_ID" ]; then
+            echo "::notice::No Telegram secrets, so no notification"
+            exit 0
+          fi
+          repo="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          if [ "$FAILED" = true ]; then
+            text="$GITHUB_REPOSITORY: the security scan failed, $repo/actions/runs/$GITHUB_RUN_ID"
+          else
+            new=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/code-scanning/alerts?state=open&per_page=100" \
+              | jq --arg started "$STARTED" '[.[][] | select(.created_at >= $started)] | length')
+            [ "$new" -gt 0 ] || exit 0
+            text="$GITHUB_REPOSITORY: $new new security findings, $repo/security/code-scanning"
+          fi
+          curl -fsS -o /dev/null "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage" \
+            --form-string "chat_id=$TELEGRAM_SECURITY_CHAT_ID" --form-string "text=$text"

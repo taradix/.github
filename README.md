@@ -170,10 +170,15 @@ are in `docs/`, linked from the organization profile, `profile/README.md`.
   `GITHUB_TOKEN` can only delete versions of packages that give the
   repository the Admin role, under the package's Manage Actions access.
 
-- `security-scan.yml`: scans the images of the newest commit on main that has
-  promoted images with Trivy, for fixable high and critical CVEs, and the
-  workflows with zizmor. The findings go to the Security tab, without failing
-  the run. Run it on a schedule:
+- `security-scan.yml`: scans with Trivy, for fixable high and critical CVEs,
+  the images of `compose.yml` and of each file matching the `overrides` glob,
+  `compose.*.yml` by default, merged over it. Built images are scanned at the
+  newest commit on main that has promoted images. zizmor scans the workflows.
+  The findings go to the Security tab, without failing the run, and the new
+  ones, or a failed scan, to the Telegram chat of the
+  `TELEGRAM_SECURITY_CHAT_ID` organization secret, through the bot of
+  `TELEGRAM_BOT_TOKEN`. Run it weekly, at a different time in each
+  repository, and after `promote` on main:
 
   ```yaml
   on:
@@ -186,6 +191,9 @@ are in `docs/`, linked from the organization profile, `profile/README.md`.
         contents: read
         security-events: write
       uses: taradix/.github/.github/workflows/security-scan.yml@<sha> # vN
+      secrets:
+        TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        TELEGRAM_SECURITY_CHAT_ID: ${{ secrets.TELEGRAM_SECURITY_CHAT_ID }}
   ```
 
 ## Renovate preset

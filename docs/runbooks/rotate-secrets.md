@@ -55,6 +55,7 @@ GitHub secrets:
 |---|---|---|---|
 | `SSH_HOST`, `SSH_PORT`, `SSH_PRIVATE_KEY`, `SSH_USER` | each project's host environments | the host's `~deploy/.ssh/authorized_keys` | [`scripts/setup-deploy-env`](../../scripts/setup-deploy-env) `<project> <env> <ssh-host> [ssh-port]`, which replaces both |
 | `CODEOWNER_TOKEN` | the organization | | a new token, as in step 7 of [new org](new-org.md), before the old one expires |
+| `TELEGRAM_BOT_TOKEN` | the organization, for `security-scan` | the hosts' `TELEGRAM_BOT_TOKEN`, when they share the bot | BotFather's `/revoke`, then `gh secret set TELEGRAM_BOT_TOKEN --org taradix --visibility all` and every `.env` with it |
 | `PYPI_TOKEN` | taralog, taraqueue | | a new token scoped to the project on PyPI |
 | `FIRMWARE_SIGNING_KEY` | tarameteo's `firmware-release` environment | the public key in every station | [firmware signing key](#tarameteos-firmware-signing-key) |
 | `FIRMWARE_TOKEN` | tarameteo's `firmware-release` environment | tarameteo's `.env` on bender | the `.env` first, then the secret |
@@ -70,7 +71,7 @@ Hosts' `.env` files, on bender unless noted:
 | `DBPASS`, `DBROOT`, `POSTGRES_PASSWORD`, `KEYCLOAK_DB_PASSWORD`, `INFLUX_PASSWORD`, `INFLUX_TOKEN` | taralists, taramail, tarawiki, taramid, tarameteo | the database | [database passwords](#database-passwords) |
 | `GRAFANA_CLIENT_SECRET`, `LISTS_CLIENT_SECRET`, `MAIL_CLIENT_SECRET`, `WIKI_CLIENT_SECRET` | taramid | the client's `.env`: tarapulse, taralists, taramail's `OIDC_CLIENT_SECRET`, tarawiki | [client secrets](#oidc-client-secrets) |
 | `KEYCLOAK_ADMIN_PASSWORD` | taramid | Keycloak's database | change it in Keycloak's admin console first |
-| `TELEGRAM_BOT_TOKEN` | taramx on morbo, tarapulse | the other project's, when both page through the same bot | BotFather's `/revoke`, which ends the old token at once, then every `.env` with it |
+| `TELEGRAM_BOT_TOKEN` | taramx on morbo, tarapulse | the other project's, when both page through the same bot, and the organization's | BotFather's `/revoke`, which ends the old token at once, then every `.env` with it |
 | `PROBE_HTPASSWD` | taramux on morbo | tarapulse's `PROBE_PASSWORD` | the line from `docker run --rm httpd:alpine htpasswd -nbB probe <password>`, single-quoted, then `PROBE_PASSWORD` |
 | `SMTP_PASSWORD`, `SUBMISSION_PASS`, `DMARC_IMAP_PASSWORD` | tarameteo and taramid, taramx on morbo, taramail | the mailbox in taramail | the mailbox's password first, with taramail's `PUT /api/mailboxes/<address>` and its `password` and `password2` |
 | `FACTORY_TOKEN` | tarameteo | `PKI_API_TOKEN` where stations are provisioned | the `.env`, then the provisioning machine |
