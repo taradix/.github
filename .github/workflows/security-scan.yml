@@ -94,16 +94,25 @@ jobs:
         image: ${{ fromJSON(needs.images.outputs.images) }}
     steps:
       # Trivy scans the runner's platform, so an image built for others, like
-      # arm64 only, is scanned at the first platform its index lists.
+      # arm64 only, is scanned at the first platform its index lists. Kernel
+      # headers are ignored, since containers run on their host's kernel.
       - name: Scan the image
         env:
           REF: ${{ matrix.image.ref }}
         run: |
           platform=$(docker buildx imagetools inspect --raw "$REF" | jq -r '[.manifests[]?.platform
             | select(.os != "unknown") | "\(.os)/\(.architecture)"] | if index("linux/amd64") then empty else .[0] // empty end')
+          cat > ignore.rego <<'EOF'
+          package trivy
+
+          ignore {
+            input.Type == "vulnerability"
+            input.PkgName == "linux-libc-dev"
+          }
+          EOF
           docker run --rm -v "$PWD:/out" \
             aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
-            image --format sarif --output /out/trivy.sarif \
+            image --format sarif --output /out/trivy.sarif --ignore-policy /out/ignore.rego \
             --ignore-unfixed --severity HIGH,CRITICAL ${platform:+--platform "$platform"} "$REF"
 
       - name: Upload the findings
