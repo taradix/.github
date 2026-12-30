@@ -20,7 +20,20 @@ jobs:
       - name: Check shell scripts
         uses: docker://koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149
         with:
-          args: scripts/deploy scripts/setup-deploy-env scripts/test-security-scan
+          args: scripts/deploy scripts/setup-deploy-env
 
-      - name: Test the security scan
-        run: scripts/test-security-scan
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python environment
+        uses: ./actions/setup-uv-env
+        with:
+          extras: test
+
+      - name: Run the tests
+        run: uv run pytest
