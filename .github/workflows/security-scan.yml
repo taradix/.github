@@ -96,10 +96,16 @@ jobs:
       - name: Scan the image
         env:
           REF: ${{ matrix.image.ref }}
+        # Trivy wants the runner's platform, which an image built only for
+        # linux/arm64 lacks, so scan the image's own platform.
         run: |
+          platform=$(docker buildx imagetools inspect --raw "$REF" | jq -r '[.manifests[]?.platform
+            | select(.os != "unknown") | "\(.os)/\(.architecture)"]
+            | if index("linux/amd64") then "linux/amd64" else .[0] // empty end')
           docker run --rm -v "$PWD:/out" \
             aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
             image --format sarif --output /out/trivy.sarif \
+            ${platform:+--platform "$platform"} \
             --ignore-unfixed --severity HIGH,CRITICAL "$REF"
 
       - name: Upload the findings

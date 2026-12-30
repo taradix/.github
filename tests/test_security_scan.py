@@ -1,4 +1,4 @@
-"""Run the discovery and cleanup steps of security-scan.yml in Actions' shell."""
+"""Run the discovery, scan and cleanup steps of security-scan.yml in Actions' shell."""
 
 import json
 import os
@@ -8,6 +8,7 @@ import pytest
 from steps import find, install, run_step, step
 
 DISCOVER = step("security-scan.yml", "images", "List the images")
+SCAN = step("security-scan.yml", "trivy", "Scan the image")
 CLEANUP = step("security-scan.yml", "cleanup", "Delete the analyses of removed images")
 UPLOAD_CATEGORY = find("security-scan.yml", "trivy", "Upload the findings")["with"]["category"]
 
@@ -38,6 +39,18 @@ elif "/git/ref/" in path:
 else:
     response = [state["analyses"]]
 subprocess.run(["jq", "-r", jq], input=json.dumps(response), text=True, check=True)
+"""
+
+# Answers imagetools inspect --raw with $FAKE/manifest.json, and logs the
+# arguments of docker run to $FAKE/run.
+FAKE_DOCKER = """import os, sys
+from pathlib import Path
+
+fake = Path(os.environ["FAKE"])
+if sys.argv[1] == "buildx":
+    print((fake / "manifest.json").read_text())
+else:
+    (fake / "run").write_text("\\n".join(sys.argv[1:]))
 """
 
 
@@ -172,3 +185,32 @@ def test_fails_on_a_confirmation_outside_the_analyses(fake):
     status, ids = cleanup(fake, needs(NGINX), confirm=confirm)
     assert status != 0
     assert ids == [2]
+
+
+def index(*platforms):
+    return {
+        "manifests": [{"platform": {"os": p.split("/")[0], "architecture": p.split("/")[1]}} for p in platforms]
+        + [{"platform": {"os": "unknown", "architecture": "unknown"}}]
+    }
+
+
+def scan(tmp_path, manifest):
+    """Run the scan, and return its status and the platform Trivy was given."""
+    install(tmp_path, "docker", FAKE_DOCKER)
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest))
+    result = run_step(SCAN, tmp_path, PATH=f"{tmp_path / 'bin'}:{os.environ['PATH']}", FAKE=str(tmp_path), REF="x:1")
+    args = (tmp_path / "run").read_text().splitlines()
+    platform = args[args.index("--platform") + 1] if "--platform" in args else None
+    return result.returncode, platform
+
+
+@pytest.mark.parametrize(
+    "manifest, platform",
+    [
+        pytest.param(index("linux/arm64"), "linux/arm64", id="arm64 only"),
+        pytest.param(index("linux/arm64", "linux/amd64"), "linux/amd64", id="multi-platform"),
+        pytest.param({"config": {}}, None, id="single manifest"),
+    ],
+)
+def test_scans_a_platform_the_image_has(tmp_path, manifest, platform):
+    assert scan(tmp_path, manifest) == (0, platform)
