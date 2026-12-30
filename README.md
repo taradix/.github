@@ -170,6 +170,24 @@ are in `docs/`, linked from the organization profile, `profile/README.md`.
   `GITHUB_TOKEN` can only delete versions of packages that give the
   repository the Admin role, under the package's Manage Actions access.
 
+- `security-scan.yml`: scans the images of the newest commit on main that has
+  promoted images with Trivy, for fixable high and critical CVEs, and the
+  workflows with zizmor. The findings go to the Security tab, without failing
+  the run. Run it on a schedule:
+
+  ```yaml
+  on:
+    schedule:
+      - cron: "0 7 * * 1"
+    workflow_dispatch:
+  jobs:
+    security-scan:
+      permissions:
+        contents: read
+        security-events: write
+      uses: taradix/.github/.github/workflows/security-scan.yml@<sha> # vN
+  ```
+
 ## Renovate preset
 
 `default.json` is the Renovate config the taradix repositories share:

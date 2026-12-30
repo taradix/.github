@@ -1,0 +1,101 @@
+name: security-scan
+
+# Scans the images of the compose services with a build section with Trivy, and the workflows with zizmor, and uploads the findings to the
+# Security tab without failing on them. The schedule scans this repository's
+# workflows.
+on:
+  workflow_call:
+  schedule:
+    - cron: "0 7 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      images: ${{ steps.images.outputs.images }}
+      tag: ${{ steps.images.outputs.tag }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: true
+          fetch-depth: 20
+          persist-credentials: false
+
+      # The newest commit whose images were promoted, since the head can still
+      # be building or have failed.
+      - name: List the images
+        id: images
+        run: |
+          images='[]'
+          [ ! -e compose.yml ] || images=$(docker compose config --format json | jq -c '[.services[] | select(.build) | .image | sub(":[^:/]+$"; "")] | unique')
+          echo "images=$images" >> "$GITHUB_OUTPUT"
+          first=$(jq -r '.[0] // empty' <<<"$images")
+          [ -n "$first" ] || exit 0
+          for commit in $(git rev-list -n 20 HEAD); do
+            if docker buildx imagetools inspect "$first:$commit" >/dev/null 2>&1; then
+              echo "tag=$commit" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "::error::No $first image for the last 20 commits"
+          exit 1
+
+  trivy:
+    needs: images
+    if: needs.images.outputs.images != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.images.outputs.images) }}
+    steps:
+      - name: Scan the image
+        env:
+          IMAGE: ${{ matrix.image }}
+          TAG: ${{ needs.images.outputs.tag }}
+        run: |
+          docker run --rm -v "$PWD:/out" \
+            aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --format sarif --output /out/trivy.sarif \
+            --ignore-unfixed --severity HIGH,CRITICAL "$IMAGE:$TAG"
+
+      - name: Upload the findings
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: trivy.sarif
+          category: trivy-${{ matrix.image }}
+
+  zizmor:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # The token enables the online audits, like known-vulnerable actions.
+      - name: Scan the workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" -e GH_TOKEN \
+            ghcr.io/zizmorcore/zizmor:1.33.1@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516 \
+            --format sarif --no-exit-codes /repo > zizmor.sarif
+
+      - name: Upload the findings
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: zizmor.sarif
+          category: zizmor
