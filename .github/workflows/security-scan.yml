@@ -2,8 +2,7 @@ name: security-scan
 
 # Scans the images the compose files run with Trivy, and the workflows with
 # zizmor, and uploads the findings to the Security tab without failing on
-# them. Telegram gets the new findings, and failed scans. The schedule scans
-# this repository's workflows.
+# them. The schedule scans this repository's workflows.
 on:
   workflow_call:
     inputs:
@@ -13,11 +12,6 @@ on:
           merged over it, like the per-host compose.<host>.yml.
         type: string
         default: compose.*.yml
-    secrets:
-      TELEGRAM_BOT_TOKEN:
-        required: false
-      TELEGRAM_SECURITY_CHAT_ID:
-        required: false
   schedule:
     - cron: "0 7 * * 1"
   workflow_dispatch:
@@ -138,35 +132,27 @@ jobs:
           sarif_file: zizmor.sarif
           category: zizmor
 
-  # New findings are the open alerts created since the scan started, since
-  # upload-sarif waits for them to be processed.
-  notify:
-    needs: [images, trivy, zizmor]
-    if: ${{ !cancelled() }}
+  # Deletes the Trivy analyses of images the compose files no longer run,
+  # whose newest analysis predates this run, along with their alerts. Only
+  # once every image's upload succeeded, so a failed scan keeps its alerts.
+  cleanup:
+    needs: [images, trivy]
     runs-on: ubuntu-latest
     permissions:
-      security-events: read
+      security-events: write
     steps:
-      - name: Notify Telegram
+      - name: Delete the analyses of removed images
         env:
           GH_TOKEN: ${{ github.token }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_SECURITY_CHAT_ID: ${{ secrets.TELEGRAM_SECURITY_CHAT_ID }}
-          FAILED: ${{ contains(needs.*.result, 'failure') }}
           STARTED: ${{ needs.images.outputs.started }}
         run: |
-          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_SECURITY_CHAT_ID" ]; then
-            echo "::notice::No Telegram secrets, so no notification"
-            exit 0
-          fi
-          repo="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          if [ "$FAILED" = true ]; then
-            text="$GITHUB_REPOSITORY: the security scan failed, $repo/actions/runs/$GITHUB_RUN_ID"
-          else
-            new=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/code-scanning/alerts?state=open&per_page=100" \
-              | jq --arg started "$STARTED" '[.[][] | select(.created_at >= $started)] | length')
-            [ "$new" -gt 0 ] || exit 0
-            text="$GITHUB_REPOSITORY: $new new security findings, $repo/security/code-scanning"
-          fi
-          curl -fsS -o /dev/null "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage" \
-            --form-string "chat_id=$TELEGRAM_SECURITY_CHAT_ID" --form-string "text=$text"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/code-scanning/analyses?tool_name=Trivy&ref=$GITHUB_REF&per_page=100" \
+            | jq -r --arg started "$STARTED" 'add | group_by(.category) | .[]
+              | select(max_by(.created_at).created_at < $started) | .[] | select(.deletable) | "\(.id) \(.category)"' \
+            | while read -r id category; do
+                echo "::notice::Deleting the analyses of $category"
+                url="repos/$GITHUB_REPOSITORY/code-scanning/analyses/$id?confirm_delete=true"
+                while [ -n "$url" ]; do
+                  url=$(gh api -X DELETE "$url" --jq '.confirm_delete_url // empty' | sed 's#^https://api.github.com/##')
+                done
+              done
