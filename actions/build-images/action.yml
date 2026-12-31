@@ -16,6 +16,12 @@ inputs:
       Platforms to build for, like linux/amd64,linux/arm64, with registry or
       cacheonly. By default, the runner's.
     default: ''
+  no-cache:
+    description: >-
+      Rebuilds every layer instead of reusing the cache, like scheduled
+      builds, whose RUN steps would otherwise keep the packages of the build
+      that cached them.
+    default: 'false'
 
 runs:
   using: composite
@@ -39,6 +45,7 @@ runs:
     - name: Build images
       shell: bash
       env:
+        NO_CACHE: ${{ inputs.no-cache }}
         OUTPUT: ${{ inputs.output }}
         PLATFORMS: ${{ inputs.platforms }}
       run: |
@@ -53,6 +60,7 @@ runs:
           [ "$OUTPUT" != docker ] || { echo "::error::platforms needs output registry or cacheonly, since the runner's Docker holds one platform"; exit 1; }
           flags+=(--set "*.platform=$PLATFORMS")
         fi
+        [ "$NO_CACHE" != true ] || flags+=(--no-cache)
         docker compose config --format json \
           | jq -r '.services | to_entries | map(select(.value.build)) | unique_by(.value.image) | .[] | "\(.key) \(.value.image)"' \
           | while read -r service image; do
