@@ -32,6 +32,12 @@ def step(workflow, job, name):
     return found["run"], found.get("shell", default)
 
 
+def action_step(action, name):
+    """Return the script and shell of the named step of a composite action."""
+    found = next(step for step in yaml.safe_load((ROOT / "actions" / action / "action.yml").read_text())["runs"]["steps"] if step.get("name") == name)
+    return found["run"], found.get("shell")
+
+
 def run_step(step, cwd, **env):
     script, shell = step
     return subprocess.run(
