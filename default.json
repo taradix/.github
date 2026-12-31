@@ -26,7 +26,6 @@
   "automergeType": "pr",
   "automergeStrategy": "squash",
   "platformAutomerge": false,
-  "recreateWhen": "always",
   "rebaseWhen": "conflicted",
   "packageRules": [
     {
