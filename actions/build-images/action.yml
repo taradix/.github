@@ -45,9 +45,9 @@ runs:
     - name: Build images
       shell: bash
       env:
+        NO_CACHE: ${{ inputs.no-cache }}
         OUTPUT: ${{ inputs.output }}
         PLATFORMS: ${{ inputs.platforms }}
-        NO_CACHE: ${{ inputs.no-cache }}
       run: |
         : "${IMAGE_TAG:?Set IMAGE_TAG, typically to the commit SHA}"
         case "$OUTPUT" in
