@@ -2,6 +2,8 @@
 
 import json
 import os
+import shutil
+import subprocess
 
 import pytest
 
@@ -13,6 +15,7 @@ SCAN = step("security-scan.yml", "trivy", "Scan the image")
 UPLOAD_CATEGORY = find("security-scan.yml", "trivy", "Upload the findings")["with"]["category"]
 
 VALID = 'services: {web: {image: "nginx:1.29"}}'
+BUILT = 'services: {app: {image: "ghcr.io/taradix/x:main", build: .}, web: {image: "nginx:1.29"}}'
 OVERRIDE = 'services: {db: {image: "postgres:18"}}'
 INVALID = 'services: {web: {image: "nginx:1.29"}, ['
 
@@ -53,18 +56,25 @@ elif sys.argv[1] == "run":
     (fake / "run").write_text("\\n".join(sys.argv[2:]))
 """
 
+# Finds every image with imagetools inspect, and runs the real docker otherwise.
+FAKE_INSPECT = """import os, sys
 
-def discover(directory, files):
-    """Run discovery over the files, and return its status and images outputs."""
+if sys.argv[1:3] != ["buildx", "imagetools"]:
+    os.execv(os.environ["DOCKER"], ["docker", *sys.argv[1:]])
+"""
+
+
+def discover(directory, files, key="images", **env):
+    """Run discovery over the files, and return its status and key outputs."""
     for name, content in files.items():
         (directory / name).write_text(content)
     output = directory / "output"
     output.touch()
-    result = run_step(DISCOVER, directory, GITHUB_OUTPUT=str(output), OVERRIDES="compose.*.yml")
+    result = run_step(DISCOVER, directory, GITHUB_OUTPUT=str(output), OVERRIDES="compose.*.yml", **env)
     images = [
-        json.loads(line.removeprefix("images="))
+        json.loads(line.removeprefix(f"{key}="))
         for line in output.read_text().splitlines()
-        if line.startswith("images=")
+        if line.startswith(f"{key}=")
     ]
     return result.returncode, images
 
@@ -83,9 +93,10 @@ ANALYSES = [
 ]
 
 
-def needs(images, discovery="success", trivy="success"):
+def needs(images, discovery="success", trivy="success", scan=None):
+    scan = images if scan is None else scan
     return {
-        "images": {"result": discovery, "outputs": {"images": json.dumps(images)}},
+        "images": {"result": discovery, "outputs": {"images": json.dumps(images), "scan": json.dumps(scan)}},
         "trivy": {"result": trivy},
     }
 
@@ -127,6 +138,29 @@ def test_overrides_add_their_images(tmp_path):
 
 
 @pytest.mark.parametrize(
+    "event, expected",
+    [
+        pytest.param("push", ["ghcr.io/taradix/x"], id="push"),
+        pytest.param("schedule", ["ghcr.io/taradix/x", "nginx"], id="schedule"),
+    ],
+)
+def test_pushes_scan_only_the_built_images(tmp_path, event, expected):
+    install(tmp_path, "docker", FAKE_INSPECT)
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "c"],
+        cwd=tmp_path,
+        check=True,
+    )
+    path = f"{tmp_path / 'bin'}:{os.environ['PATH']}"
+    status, [scan] = discover(
+        tmp_path, {"compose.yml": BUILT}, key="scan", PATH=path, DOCKER=shutil.which("docker"), GITHUB_EVENT_NAME=event
+    )
+    assert status == 0
+    assert [image["name"] for image in scan] == expected
+
+
+@pytest.mark.parametrize(
     "files",
     [
         pytest.param({"compose.yml": INVALID}, id="compose.yml"),
@@ -152,6 +186,10 @@ def test_keeps_the_analysis_the_scan_uploads(fake):
 
 def test_deletes_the_analysis_the_scan_uploaded_once_its_image_is_gone(fake):
     assert cleanup(fake, needs([], trivy="skipped"), analyses=UPLOADED) == (0, [1])
+
+
+def test_keeps_the_analyses_of_the_images_a_push_skipped(fake):
+    assert cleanup(fake, needs(NGINX, trivy="skipped", scan=[])) == (0, [2])
 
 
 def test_follows_the_confirmations(fake):

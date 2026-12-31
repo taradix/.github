@@ -29,6 +29,7 @@ jobs:
       contents: read
     outputs:
       images: ${{ steps.images.outputs.images }}
+      scan: ${{ steps.images.outputs.scan }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -46,7 +47,7 @@ jobs:
           OVERRIDES: ${{ inputs.overrides || 'compose.*.yml' }}
         run: |
           if [ ! -e compose.yml ]; then
-            echo "images=[]" >> "$GITHUB_OUTPUT"
+            printf 'images=[]\nscan=[]\n' >> "$GITHUB_OUTPUT"
             exit 0
           fi
           config() {
@@ -77,13 +78,17 @@ jobs:
             [ -n "$tag" ] || { echo "::error::No ${first%:*} image for the last 20 commits"; exit 1; }
           fi
           # shortcut: one version per image name, when hosts run different ones, scan each if that happens.
-          jq -c --arg tag "$tag" '[.[] | (.image | sub("@.*$"; "") | sub(":[^:/]+$"; "")) as $name
-            | {name: $name, ref: (if .built then "\($name):\($tag)" else .image end)}] | unique_by(.name)' \
-            <<<"$services" | sed 's/^/images=/' >> "$GITHUB_OUTPUT"
+          images=$(jq -c --arg tag "$tag" '[.[] | (.image | sub("@.*$"; "") | sub(":[^:/]+$"; "")) as $name
+            | {name: $name, ref: (if .built then "\($name):\($tag)" else .image end), built}] | unique_by(.name)' \
+            <<<"$services")
+          echo "images=$images" >> "$GITHUB_OUTPUT"
+          # Pushes only change the built images, the schedule scans the others.
+          [ "$GITHUB_EVENT_NAME" != push ] || images=$(jq -c 'map(select(.built))' <<<"$images")
+          echo "scan=$images" >> "$GITHUB_OUTPUT"
 
   trivy:
     needs: images
-    if: needs.images.outputs.images != '[]'
+    if: needs.images.outputs.scan != '[]'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -91,7 +96,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: ${{ fromJSON(needs.images.outputs.images) }}
+        image: ${{ fromJSON(needs.images.outputs.scan) }}
     steps:
       # Trivy scans the runner's platform, so an image built for others, like
       # arm64 only, is scanned at the first platform its index lists. Kernel
@@ -165,7 +170,7 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           if ! jq -e '.images.result == "success" and (.trivy.result == "success"
-            or (.trivy.result == "skipped" and .images.outputs.images == "[]"))' <<<"$NEEDS" >/dev/null; then
+            or (.trivy.result == "skipped" and .images.outputs.scan == "[]"))' <<<"$NEEDS" >/dev/null; then
             echo "::notice::Skipping the cleanup, as discovery or a scan didn't succeed"
             exit 0
           fi

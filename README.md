@@ -173,7 +173,8 @@ are in `docs/`, linked from the organization profile, `profile/README.md`.
 - `security-scan.yml`: scans with Trivy, for fixable high and critical CVEs,
   the images of `compose.yml` and of each file matching the `overrides` glob,
   `compose.*.yml` by default, merged over it. Built images are scanned at the
-  newest commit on main that has promoted images. zizmor scans the workflows.
+  newest commit on main that has promoted images, and pushes scan only those,
+  leaving the other images to the schedule. zizmor scans the workflows.
   Kernel headers (`linux-libc-dev`) are ignored, since containers run on
   their host's kernel. The findings go to the Security tab, without failing
   the run. Its own Trivy analyses, categories under `security-scan/trivy/`, of
