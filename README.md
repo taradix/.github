@@ -200,7 +200,8 @@ are in `docs/`, linked from the organization profile, `profile/README.md`.
 
 `default.json` is the Renovate config the taradix repositories share:
 `config:recommended`, image digests pinned with `docker:pinDigests`, automerge
-of squashed pull requests once the checks pass, git submodules, lock file
+of squashed pull requests once the checks pass, rebased only on conflicts
+since the rulesets don't require up-to-date branches, git submodules, lock file
 maintenance, the `# renovate:` comments on `*_VERSION :=` lines of Makefiles
 (taracompose), and the typescript, eslint, python and node groups, with
 TypeScript held below 7 until typescript-eslint supports it. Each repository
