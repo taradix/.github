@@ -27,7 +27,17 @@
   "automergeStrategy": "squash",
   "platformAutomerge": false,
   "rebaseWhen": "conflicted",
+  "minimumReleaseAge": "3 days",
+  "minimumReleaseAgeBehaviour": "timestamp-optional",
   "packageRules": [
+    {
+      "matchSourceUrls": ["https://github.com/taradix/**"],
+      "minimumReleaseAge": null
+    },
+    {
+      "matchPackageNames": ["ghcr.io/taradix/**"],
+      "minimumReleaseAge": null
+    },
     {
       "description": "Major upgrades wait for a review, since they may break.",
       "matchUpdateTypes": ["major"],
