@@ -81,6 +81,28 @@ are in `docs/`, linked from the organization profile, `profile/README.md`.
   `cleanup-images` deletes the ones left after 30 days, the window in which
   GitHub allows re-runs.
 
+- `actions/scan-images`: fails when an image `build-images` built has a
+  fixable high or critical CVE, so it never reaches `promote`. It scans the
+  images in the runner's Docker, or in ghcr for `output: registry`, so a job
+  with `cacheonly` on pull requests runs it only on main. Kernel headers
+  (`linux-libc-dev`) are ignored, like in `security-scan.yml`. A fix that
+  upstream allows but a dependency doesn't, goes in the repository's
+  `.trivyignore.yaml`, with the reason and an `expired_at`, after which the
+  finding fails again:
+
+  ```yaml
+  - uses: taradix/.github/actions/build-images@<sha> # vN
+  - uses: taradix/.github/actions/scan-images@<sha> # vN
+  - run: make test
+  ```
+
+  ```yaml
+  vulnerabilities:
+    - id: CVE-2026-114613
+      statement: borg 1.4.5 requires msgpack <=1.2.1, until borg 1.4.6.
+      expired_at: 2027-03-31
+  ```
+
 ## Reusable workflows
 
 - `renovate-approve.yml`: approves Renovate's pull requests, with the caller's
