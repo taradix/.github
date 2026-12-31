@@ -29,6 +29,11 @@
   "rebaseWhen": "conflicted",
   "packageRules": [
     {
+      "description": "Major upgrades wait for a review, since they may break.",
+      "matchUpdateTypes": ["major"],
+      "automerge": false
+    },
+    {
       "matchPackageNames": ["typescript", "typescript-eslint"],
       "groupName": "typescript"
     },
