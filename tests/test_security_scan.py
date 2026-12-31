@@ -21,7 +21,8 @@ FIRST_DELETE = "repos/taradix/x/code-scanning/analyses/2?confirm_delete=true"
 NGINX = [{"name": "nginx", "ref": "nginx:1.29"}]
 
 # Answers from $FAKE/state.json, logs the deleted paths to $FAKE/deleted,
-# and applies --jq like gh does.
+# and applies --jq like gh does. Lists the analyses not deleted, unless
+# sticky, and an analysis as deletable once the one it's after is deleted.
 FAKE_GH = """import json, os, subprocess, sys
 from pathlib import Path
 
@@ -30,6 +31,7 @@ state = json.loads((fake / "state.json").read_text())
 args = sys.argv[1:]
 jq = args[args.index("--jq") + 1] if "--jq" in args else "."
 path = next(arg for arg in args if arg.startswith("repos/"))
+deleted_ids = {int(line.split("?")[0].rsplit("/", 1)[1]) for line in (fake / "deleted").read_text().splitlines()}
 if "DELETE" in args:
     with open(fake / "deleted", "a") as deleted:
         deleted.write(path + "\\n")
@@ -37,7 +39,10 @@ if "DELETE" in args:
 elif "/git/ref/" in path:
     response = {"object": {"sha": state["head"]}}
 else:
-    response = [state["analyses"]]
+    response = [[
+        {**a, "deletable": a["deletable"] or a.get("after") in deleted_ids}
+        for a in state["analyses"] if state["sticky"] or a["id"] not in deleted_ids
+    ]]
 subprocess.run(["jq", "-r", jq], input=json.dumps(response), text=True, check=True)
 """
 
@@ -69,8 +74,8 @@ def discover(directory, files):
     return result.returncode, images
 
 
-def analysis(number, category, ref="refs/heads/main", tool="Trivy", deletable=True):
-    return {"id": number, "category": category, "ref": ref, "tool": {"name": tool}, "deletable": deletable}
+def analysis(number, category, ref="refs/heads/main", tool="Trivy", deletable=True, after=None):
+    return {"id": number, "category": category, "ref": ref, "tool": {"name": tool}, "deletable": deletable, "after": after}
 
 
 ANALYSES = [
@@ -96,9 +101,9 @@ def fake(tmp_path):
     return tmp_path
 
 
-def cleanup(fake, needs, head="sha", confirm=None, analyses=ANALYSES):
+def cleanup(fake, needs, head="sha", confirm=None, analyses=ANALYSES, sticky=False):
     """Run the cleanup, and return its status and the deleted analysis ids."""
-    state = {"head": head, "analyses": analyses, "confirm": confirm or {}}
+    state = {"head": head, "analyses": analyses, "confirm": confirm or {}, "sticky": sticky}
     (fake / "state.json").write_text(json.dumps(state))
     deleted = fake / "deleted"
     deleted.write_text("")
@@ -157,6 +162,17 @@ def test_deletes_the_analysis_the_scan_uploaded_once_its_image_is_gone(fake):
 def test_follows_the_confirmations(fake):
     confirm = {FIRST_DELETE: f"{API}/20?confirm_delete=true"}
     assert cleanup(fake, needs(NGINX), confirm=confirm) == (0, [2, 20])
+
+
+def test_deletes_the_sets_left_after_a_set(fake):
+    analyses = [analysis(2, "security-scan/trivy/redis"), analysis(7, "security-scan/trivy/redis", deletable=False, after=2)]
+    assert cleanup(fake, needs(NGINX), analyses=analyses) == (0, [2, 7])
+
+
+def test_fails_on_an_analysis_still_listed_after_its_deletion(fake):
+    status, ids = cleanup(fake, needs(NGINX), sticky=True)
+    assert status != 0
+    assert ids == [2]
 
 
 def test_deletes_all_its_analyses_once_no_image_is_left(fake):

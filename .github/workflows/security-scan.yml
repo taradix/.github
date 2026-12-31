@@ -175,22 +175,33 @@ jobs:
             exit 0
           fi
           analyses="https://api.github.com/repos/$GITHUB_REPOSITORY/code-scanning/analyses/"
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/code-scanning/analyses?tool_name=Trivy&ref=$GITHUB_REF&per_page=100" \
-            | jq -r --arg ref "$GITHUB_REF" --argjson needs "$NEEDS" '
-              ($needs.images.outputs.images | fromjson | map("security-scan/trivy/" + .name)) as $keep
-              | add // [] | .[] | (.category | rtrimstr("/")) as $category
-              | select(.ref == $ref and .tool.name == "Trivy" and .deletable
-                and ($category | startswith("security-scan/trivy/")) and ($keep | index($category) | not))
-              | "\(.id) \($category)"' \
-            | while read -r id category; do
-                echo "::notice::Deleting the analyses of $category"
-                url="repos/$GITHUB_REPOSITORY/code-scanning/analyses/$id?confirm_delete=true"
-                while [ -n "$url" ]; do
-                  next=$(gh api -X DELETE "$url" --jq '.confirm_delete_url // empty')
-                  case $next in
-                    "") url= ;;
-                    "$analyses"*) url=${next#https://api.github.com/} ;;
-                    *) echo "::error::Unexpected confirmation $next"; exit 1 ;;
-                  esac
-                done
+          # A deletion's confirmations end with its set of analyses, so it
+          # lists again until no set is left, like the sets of an older
+          # matrix environment.
+          deleted=" "
+          while :; do
+            rows=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/code-scanning/analyses?tool_name=Trivy&ref=$GITHUB_REF&per_page=100" \
+              | jq -r --arg ref "$GITHUB_REF" --argjson needs "$NEEDS" '
+                ($needs.images.outputs.images | fromjson | map("security-scan/trivy/" + .name)) as $keep
+                | add // [] | .[] | (.category | rtrimstr("/")) as $category
+                | select(.ref == $ref and .tool.name == "Trivy" and .deletable
+                  and ($category | startswith("security-scan/trivy/")) and ($keep | index($category) | not))
+                | "\(.id) \($category)"')
+            [ -n "$rows" ] || break
+            while read -r id category; do
+              case $deleted in
+                *" $id "*) echo "::error::Analysis $id is still listed after its deletion"; exit 1 ;;
+              esac
+              deleted+="$id "
+              echo "::notice::Deleting the analyses of $category"
+              url="repos/$GITHUB_REPOSITORY/code-scanning/analyses/$id?confirm_delete=true"
+              while [ -n "$url" ]; do
+                next=$(gh api -X DELETE "$url" --jq '.confirm_delete_url // empty')
+                case $next in
+                  "") url= ;;
+                  "$analyses"*) url=${next#https://api.github.com/} ;;
+                  *) echo "::error::Unexpected confirmation $next"; exit 1 ;;
+                esac
               done
+            done <<<"$rows"
+          done
