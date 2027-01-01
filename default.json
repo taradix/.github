@@ -28,6 +28,7 @@
   "platformAutomerge": false,
   "rebaseWhen": "conflicted",
   "minimumReleaseAge": "3 days",
+  "internalChecksFilter": "strict",
   "minimumReleaseAgeBehaviour": "timestamp-optional",
   "packageRules": [
     {
