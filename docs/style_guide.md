@@ -3,6 +3,14 @@
 This style guide has recommendations that should be followed in the taradix
 projects.
 
+## Documentation
+
+Write documentation in Markdown. Libraries with Sphinx API docs, like
+taraqueue and taralog, keep reStructuredText.
+
+Projects use the [shared contributing guide](CONTRIBUTING.md) instead of
+their own.
+
 ## Logging
 
 Use the appropriate log level based on these meanings:
